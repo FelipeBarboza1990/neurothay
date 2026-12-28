@@ -1,0 +1,147 @@
+# Ambiente local do NeuroThay (docs/05_arquitetura.md, seção 5.12).
+#
+#   cp infra/.env.example infra/.env        # valores só de desenvolvimento
+#   docker compose -f infra/docker-compose.yml up -d --build --wait
+#
+# Portas publicadas apenas em 127.0.0.1: nada fica exposto na rede local.
+#   API          http://localhost:8000/v1/saude   (Swagger em /v1/docs)
+#   Frontend     http://localhost:3000
+#   Mailpit      http://localhost:8025            (SMTP em localhost:1025)
+#   MinIO        http://localhost:9001            (console; API S3 em localhost:9000)
+#   PostgreSQL   localhost:5432                   Redis   localhost:6379
+#
+# O serviço "worker" (tarefas assíncronas com Procrastinate, seção 5.9) entra junto com a
+# primeira tarefa real; ele usará a mesma imagem da API com outro comando.
+
+name: neurothay
+
+services:
+  postgres:
+    image: postgres:16.16-trixie
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB em infra/.env}
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER em infra/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em infra/.env}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    ports:
+      - "127.0.0.1:${POSTGRES_PORTA:-5432}:5432"
+    volumes:
+      - postgres-dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  # Armazenamento compatível com S3. A imagem minio/minio deixou de ser publicada; o Silo é
+  # o fork mantido do servidor MinIO, com a mesma API S3 e as mesmas variáveis MINIO_*.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    command: ["silo", "server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USUARIO:?defina MINIO_USUARIO em infra/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SENHA:?defina MINIO_SENHA em infra/.env}
+    ports:
+      - "127.0.0.1:${MINIO_PORTA:-9000}:9000"
+      - "127.0.0.1:${MINIO_PORTA_CONSOLE:-9001}:9001"
+    volumes:
+      - minio-dados:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]
+      interval: 5s
+      timeout: 6s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  # Execução única: cria o bucket privado dos documentos e termina.
+  minio-init:
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_USUARIO: ${MINIO_USUARIO}
+      MINIO_SENHA: ${MINIO_SENHA}
+      MINIO_BUCKET: ${MINIO_BUCKET:-neurothay-documentos}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$$MINIO_USUARIO" "$$MINIO_SENHA"
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+        mc anonymous set none "local/$$MINIO_BUCKET"
+        echo "bucket $$MINIO_BUCKET pronto (privado)"
+    restart: "no"
+
+  redis:
+    image: redis:7.4.12-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORTA:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports:
+      - "127.0.0.1:${MAILPIT_PORTA_SMTP:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_PORTA_WEB:-8025}:8025"
+    # A imagem já declara HEALTHCHECK (/mailpit readyz).
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../infra/docker/api.Dockerfile
+    image: neurothay-api:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      NEUROTHAY_AMBIENTE: local
+      NEUROTHAY_BANCO_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      NEUROTHAY_CORS_ORIGENS: ${NEUROTHAY_CORS_ORIGENS:-http://localhost:3000}
+      NEUROTHAY_NIVEL_LOG: ${NEUROTHAY_NIVEL_LOG:-INFO}
+    ports:
+      - "127.0.0.1:${API_PORTA:-8000}:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../frontend
+      dockerfile: ../infra/docker/web.Dockerfile
+    image: neurothay-web:local
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Chamadas feitas no servidor do Next: pela rede interna do Compose.
+      NEUROTHAY_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORTA:-3000}:3000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+volumes:
+  postgres-dados:
+  minio-dados:
