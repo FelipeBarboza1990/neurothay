@@ -1,0 +1,4318 @@
+openapi: 3.1.0
+info:
+  title: NeuroCare API
+  version: 1.0.0-planejamento
+  summary: API REST do NeuroCare (MVP), plataforma para clínicas multidisciplinares que atendem crianças atípicas.
+  description: |
+    Contrato planejado na Fase 0. Explicação das convenções em `docs/07_api.md`.
+
+    - A clínica **nunca** vem na URL: ela está no access token (claim `cid`), escolhida em `POST /v1/auth/contexto`.
+    - Erros seguem a RFC 9457 (`application/problem+json`).
+    - Listas usam paginação por cursor (`limite`, `cursor`).
+    - `x-perfis` indica quais perfis podem chamar a operação; `x-regra-equipe: true` indica que, para o perfil
+      Profissional, a criança precisa estar na sua equipe (vínculo ativo em `equipe_crianca`).
+    - `x-auditoria` indica o evento gravado na trilha de auditoria.
+    - Todos os exemplos são fictícios.
+  license:
+    name: Proprietária (planejamento)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://api.neurocare.example/v1
+    description: Produção (região sa-east-1). Domínio ilustrativo.
+  - url: http://localhost:8000/v1
+    description: Desenvolvimento local (Docker Compose).
+security:
+  - bearerAuth: []
+tags:
+  - name: Autenticação
+  - name: Plataforma
+  - name: Clínica
+  - name: Equipe
+  - name: Crianças
+  - name: Responsáveis e consentimento
+  - name: Perfil clínico
+  - name: Plano terapêutico
+  - name: Agenda
+  - name: Sessões
+  - name: Evolução
+  - name: Família
+  - name: Relatórios
+  - name: Documentos
+  - name: Indicadores
+  - name: Auditoria
+  - name: LGPD
+  - name: Portal
+
+paths:
+  # ---------------------------------------------------------------------------
+  # Autenticação
+  # ---------------------------------------------------------------------------
+  /auth/login:
+    post:
+      tags: [Autenticação]
+      operationId: login
+      summary: Valida e-mail e senha
+      description: |
+        Se o usuário tem 2FA ativo (obrigatório para equipe da clínica), devolve um `desafio_2fa` em vez dos tokens.
+        Resposta idêntica para e-mail inexistente e senha errada, para não revelar quem tem conta.
+      security: []
+      x-perfis: [publico]
+      x-auditoria: auth.login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginEntrada' }
+      responses:
+        '200':
+          description: Credenciais válidas
+          headers:
+            Set-Cookie:
+              description: Refresh token em cookie httpOnly, Secure, SameSite=Strict, Path=/v1/auth (só quando não há 2FA pendente)
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoLogin' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '429': { $ref: '#/components/responses/MuitasRequisicoes' }
+
+  /auth/2fa/verificar:
+    post:
+      tags: [Autenticação]
+      operationId: verificarSegundoFator
+      summary: Confirma o código TOTP (ou um código de recuperação)
+      security: []
+      x-perfis: [publico]
+      x-auditoria: auth.segundo_fator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [desafio_2fa, codigo]
+              properties:
+                desafio_2fa: { type: string, description: Token curto (5 min) devolvido pelo login }
+                codigo: { type: string, pattern: '^([0-9]{6}|[A-Z0-9]{4}-[A-Z0-9]{4})$' }
+      responses:
+        '200':
+          description: Autenticado
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/CookieRefresh' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoLogin' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '429': { $ref: '#/components/responses/MuitasRequisicoes' }
+
+  /auth/2fa/configurar:
+    post:
+      tags: [Autenticação]
+      operationId: iniciarConfiguracao2fa
+      summary: Gera o segredo TOTP para o app autenticador
+      description: Pode ser chamado com o token de configuração devolvido no primeiro login de quem ainda não tem 2FA.
+      x-perfis: [gestor, recepcao, profissional, responsavel, operador]
+      x-auditoria: auth.2fa.configurar
+      responses:
+        '200':
+          description: URI otpauth:// para gerar o QR code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [otpauth_uri]
+                properties:
+                  otpauth_uri: { type: string }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /auth/2fa/ativar:
+    post:
+      tags: [Autenticação]
+      operationId: ativar2fa
+      summary: Confirma o primeiro código e ativa o 2FA
+      x-perfis: [gestor, recepcao, profissional, responsavel, operador]
+      x-auditoria: auth.2fa.ativar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [codigo]
+              properties:
+                codigo: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: 2FA ativo. Os códigos de recuperação aparecem só nesta resposta.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [codigos_recuperacao]
+                properties:
+                  codigos_recuperacao:
+                    type: array
+                    minItems: 10
+                    maxItems: 10
+                    items: { type: string }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /auth/contexto:
+    post:
+      tags: [Autenticação]
+      operationId: escolherContexto
+      summary: Escolhe clínica e perfil e recebe um access token daquele contexto
+      x-perfis: [gestor, recepcao, profissional, responsavel]
+      x-auditoria: auth.contexto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clinica_id, perfil]
+              properties:
+                clinica_id: { $ref: '#/components/schemas/Uuid' }
+                perfil: { $ref: '#/components/schemas/Perfil' }
+      responses:
+        '200':
+          description: Novo access token
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/CookieRefresh' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tokens' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+
+  /auth/refresh:
+    post:
+      tags: [Autenticação]
+      operationId: renovarToken
+      summary: Troca o refresh token (cookie) por um novo par; o anterior deixa de valer
+      description: Reuso de um refresh token já trocado revoga toda a família de tokens e exige novo login.
+      security:
+        - cookieRefresh: []
+      x-perfis: [gestor, recepcao, profissional, responsavel, operador]
+      x-auditoria: auth.refresh
+      responses:
+        '200':
+          description: Tokens renovados
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/CookieRefresh' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tokens' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+
+  /auth/logout:
+    post:
+      tags: [Autenticação]
+      operationId: logout
+      summary: Revoga a sessão atual e apaga o cookie
+      security:
+        - cookieRefresh: []
+      x-perfis: [gestor, recepcao, profissional, responsavel, operador]
+      x-auditoria: auth.logout
+      responses:
+        '204': { description: Sessão encerrada }
+
+  /auth/senha/esqueci:
+    post:
+      tags: [Autenticação]
+      operationId: solicitarRedefinicaoSenha
+      summary: Envia e-mail com link de redefinição (resposta sempre 202)
+      security: []
+      x-perfis: [publico]
+      x-auditoria: auth.senha.solicitar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: 'Se o e-mail existir, a mensagem foi enfileirada' }
+        '429': { $ref: '#/components/responses/MuitasRequisicoes' }
+
+  /auth/senha/redefinir:
+    post:
+      tags: [Autenticação]
+      operationId: redefinirSenha
+      summary: Define nova senha a partir do token do e-mail; revoga todas as sessões
+      security: []
+      x-perfis: [publico]
+      x-auditoria: auth.senha.redefinir
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, nova_senha]
+              properties:
+                token: { type: string }
+                nova_senha: { $ref: '#/components/schemas/Senha' }
+      responses:
+        '204': { description: Senha alterada }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /auth/convites/{token}:
+    get:
+      tags: [Autenticação]
+      operationId: consultarConvite
+      summary: Mostra para quem é o convite (clínica, perfil, e-mail mascarado)
+      security: []
+      x-perfis: [publico]
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 32 }
+      responses:
+        '200':
+          description: Convite válido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clinica_nome, perfil, email_mascarado, expira_em]
+                properties:
+                  clinica_nome: { type: string }
+                  perfil: { $ref: '#/components/schemas/Perfil' }
+                  email_mascarado: { type: string, examples: ['a***@exemplo.com'] }
+                  expira_em: { $ref: '#/components/schemas/DataHora' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /auth/convites/aceitar:
+    post:
+      tags: [Autenticação]
+      operationId: aceitarConvite
+      summary: Aceita o convite, criando a conta se ainda não existir
+      security: []
+      x-perfis: [publico]
+      x-auditoria: auth.convite.aceitar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                nome: { type: string, description: Obrigatório se a conta ainda não existe }
+                senha: { $ref: '#/components/schemas/Senha' }
+      responses:
+        '201':
+          description: Vínculo criado. Equipe da clínica segue para a configuração do 2FA.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoLogin' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /me:
+    get:
+      tags: [Autenticação]
+      operationId: obterUsuarioAtual
+      summary: Usuário atual, contexto ativo e permissões efetivas
+      x-perfis: [gestor, recepcao, profissional, responsavel, operador]
+      responses:
+        '200':
+          description: Dados do usuário
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsuarioAtual' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    patch:
+      tags: [Autenticação]
+      operationId: atualizarUsuarioAtual
+      summary: Atualiza nome e telefone do próprio usuário
+      x-perfis: [gestor, recepcao, profissional, responsavel, operador]
+      x-auditoria: usuario.atualizar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string, minLength: 2, maxLength: 200 }
+                telefone: { type: string, pattern: '^\+?[0-9]{10,15}$' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsuarioAtual' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Plataforma (operador NeuroCare): sem acesso a dado clínico
+  # ---------------------------------------------------------------------------
+  /plataforma/clinicas:
+    get:
+      tags: [Plataforma]
+      operationId: listarClinicasPlataforma
+      summary: Lista clínicas clientes
+      x-perfis: [operador]
+      parameters:
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de clínicas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Clinica' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Plataforma]
+      operationId: criarClinica
+      summary: Cria uma clínica (ambiente isolado) e convida o primeiro gestor
+      x-perfis: [operador]
+      x-auditoria: plataforma.clinica.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ClinicaEntrada'
+                - type: object
+                  required: [email_gestor]
+                  properties:
+                    email_gestor: { type: string, format: email }
+      responses:
+        '201':
+          description: Clínica criada e convite enviado
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Clinica' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /plataforma/clinicas/{id}:
+    patch:
+      tags: [Plataforma]
+      operationId: alterarStatusClinica
+      summary: Suspende, reativa ou encerra uma clínica
+      x-perfis: [operador]
+      x-auditoria: plataforma.clinica.status
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, motivo]
+              properties:
+                status: { type: string, enum: [ativa, suspensa, encerrada] }
+                motivo: { type: string, minLength: 5 }
+      responses:
+        '200':
+          description: Status alterado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Clinica' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Clínica (configuração e catálogos)
+  # ---------------------------------------------------------------------------
+  /clinica:
+    get:
+      tags: [Clínica]
+      operationId: obterClinica
+      summary: Dados e configurações da clínica do contexto
+      x-perfis: [gestor, recepcao, profissional, responsavel]
+      responses:
+        '200':
+          description: Clínica
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Clinica' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Clínica]
+      operationId: atualizarClinica
+      summary: Atualiza dados, encarregado (LGPD) e configurações
+      x-perfis: [gestor]
+      x-auditoria: clinica.atualizar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClinicaEntrada' }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Clinica' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /salas:
+    get:
+      tags: [Clínica]
+      operationId: listarSalas
+      summary: Lista salas
+      x-perfis: [gestor, recepcao, profissional]
+      responses:
+        '200':
+          description: Salas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Sala' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Clínica]
+      operationId: criarSala
+      summary: Cria sala
+      x-perfis: [gestor]
+      x-auditoria: sala.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SalaEntrada' }
+      responses:
+        '201':
+          description: Criada
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sala' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /salas/{id}:
+    patch:
+      tags: [Clínica]
+      operationId: atualizarSala
+      summary: Renomeia ou desativa sala
+      x-perfis: [gestor]
+      x-auditoria: sala.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SalaEntrada' }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sala' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /areas:
+    get:
+      tags: [Clínica]
+      operationId: listarAreas
+      summary: Áreas de desenvolvimento usadas em objetivos e habilidades
+      x-perfis: [gestor, profissional]
+      responses:
+        '200':
+          description: Áreas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Area' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Clínica]
+      operationId: criarArea
+      summary: Cria área
+      x-perfis: [gestor, profissional]
+      x-auditoria: area.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AreaEntrada' }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Area' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /areas/{id}:
+    patch:
+      tags: [Clínica]
+      operationId: atualizarArea
+      summary: Renomeia ou desativa área
+      x-perfis: [gestor, profissional]
+      x-auditoria: area.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AreaEntrada' }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Area' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /habilidades:
+    get:
+      tags: [Clínica]
+      operationId: listarHabilidades
+      summary: Catálogo de habilidades da clínica
+      x-perfis: [gestor, profissional]
+      parameters:
+        - name: area_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: ativa
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Habilidades
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Habilidade' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Clínica]
+      operationId: criarHabilidade
+      summary: Cria habilidade no catálogo
+      x-perfis: [gestor, profissional]
+      x-auditoria: habilidade.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HabilidadeEntrada' }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Habilidade' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /habilidades/{id}:
+    patch:
+      tags: [Clínica]
+      operationId: atualizarHabilidade
+      summary: Atualiza ou desativa habilidade
+      x-perfis: [gestor, profissional]
+      x-auditoria: habilidade.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HabilidadeEntrada' }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Habilidade' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /termos-consentimento:
+    get:
+      tags: [Clínica]
+      operationId: listarTermos
+      summary: Versões dos termos de consentimento da clínica
+      x-perfis: [gestor, recepcao, profissional]
+      responses:
+        '200':
+          description: Termos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Termo' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Clínica]
+      operationId: publicarTermo
+      summary: Publica nova versão de um termo (a anterior fica marcada como substituída)
+      x-perfis: [gestor]
+      x-auditoria: termo.publicar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TermoEntrada' }
+      responses:
+        '201':
+          description: Publicado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Termo' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Equipe da clínica
+  # ---------------------------------------------------------------------------
+  /funcionarios:
+    get:
+      tags: [Equipe]
+      operationId: listarFuncionarios
+      summary: Lista vínculos de equipe (gestores, recepção e profissionais)
+      x-perfis: [gestor]
+      parameters:
+        - name: perfil
+          in: query
+          schema: { type: string, enum: [gestor, recepcao, profissional] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ativo, suspenso, encerrado] }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de vínculos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Vinculo' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /vinculos/{id}:
+    patch:
+      tags: [Equipe]
+      operationId: alterarVinculo
+      summary: Suspende, reativa ou encerra um vínculo (revoga as sessões do usuário naquela clínica)
+      x-perfis: [gestor]
+      x-auditoria: vinculo.alterar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ativo, suspenso, encerrado] }
+      responses:
+        '200':
+          description: Alterado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vinculo' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /convites:
+    get:
+      tags: [Equipe]
+      operationId: listarConvites
+      summary: Convites pendentes
+      x-perfis: [gestor, recepcao]
+      responses:
+        '200':
+          description: Convites
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Convite' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Equipe]
+      operationId: criarConvite
+      summary: Convida gestor, recepção, profissional ou responsável por e-mail
+      description: Recepção só convida responsáveis. Para profissional e responsável, o cadastro já precisa existir.
+      x-perfis: [gestor, recepcao]
+      x-auditoria: convite.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConviteEntrada' }
+      responses:
+        '201':
+          description: Convite criado; e-mail enfileirado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Convite' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /convites/{id}/revogar:
+    post:
+      tags: [Equipe]
+      operationId: revogarConvite
+      summary: Revoga convite pendente
+      x-perfis: [gestor, recepcao]
+      x-auditoria: convite.revogar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Revogado }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /profissionais:
+    get:
+      tags: [Equipe]
+      operationId: listarProfissionais
+      summary: Lista profissionais
+      x-perfis: [gestor, recepcao, profissional]
+      parameters:
+        - name: profissao
+          in: query
+          schema: { $ref: '#/components/schemas/Profissao' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ativo, inativo] }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de profissionais
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Profissional' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Equipe]
+      operationId: criarProfissional
+      summary: Cadastra profissional (depois, convite por e-mail)
+      x-perfis: [gestor]
+      x-auditoria: profissional.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfissionalEntrada' }
+      responses:
+        '201':
+          description: Criado
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profissional' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /profissionais/{id}:
+    get:
+      tags: [Equipe]
+      operationId: obterProfissional
+      summary: Detalhe do profissional
+      x-perfis: [gestor, recepcao, profissional]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Profissional
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profissional' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Equipe]
+      operationId: atualizarProfissional
+      summary: Atualiza profissão, conselho ou status
+      x-perfis: [gestor]
+      x-auditoria: profissional.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfissionalEntrada' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profissional' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /profissionais/{id}/disponibilidades:
+    get:
+      tags: [Agenda]
+      operationId: listarDisponibilidades
+      summary: Horários de atendimento do profissional
+      x-perfis: [gestor, recepcao, profissional]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Disponibilidades
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Disponibilidade' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Agenda]
+      operationId: criarDisponibilidade
+      summary: Adiciona faixa de disponibilidade semanal
+      x-perfis: [gestor, recepcao, profissional]
+      x-auditoria: disponibilidade.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisponibilidadeEntrada' }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Disponibilidade' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /disponibilidades/{id}:
+    delete:
+      tags: [Agenda]
+      operationId: removerDisponibilidade
+      summary: Remove faixa de disponibilidade
+      x-perfis: [gestor, recepcao, profissional]
+      x-auditoria: disponibilidade.remover
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Removida }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Crianças (parte administrativa)
+  # ---------------------------------------------------------------------------
+  /criancas:
+    get:
+      tags: [Crianças]
+      operationId: listarCriancas
+      summary: Lista crianças
+      description: Para o perfil Profissional, devolve só as crianças da sua equipe.
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      parameters:
+        - name: busca
+          in: query
+          description: Trecho do nome (mínimo 2 caracteres) ou CPF completo (busca exata pelo índice cifrado)
+          schema: { type: string, minLength: 2 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ativa, inativa] }
+        - name: profissional_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de crianças
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Crianca' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Crianças]
+      operationId: criarCrianca
+      summary: Cadastra criança (dados administrativos)
+      x-perfis: [gestor, recepcao]
+      x-auditoria: crianca.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CriancaEntrada' }
+      responses:
+        '201':
+          description: Criada
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Crianca' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}:
+    get:
+      tags: [Crianças]
+      operationId: obterCrianca
+      summary: Dados administrativos da criança
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: crianca.ler
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Criança
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Crianca' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Crianças]
+      operationId: atualizarCrianca
+      summary: Atualiza dados administrativos, encerra ou arquiva o atendimento
+      x-perfis: [gestor, recepcao]
+      x-auditoria: crianca.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CriancaAtualizacao' }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Crianca' }
+        '412': { $ref: '#/components/responses/PrecondicaoFalhou' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/equipe:
+    get:
+      tags: [Crianças]
+      operationId: listarEquipeCrianca
+      summary: Profissionais da equipe da criança
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: incluir_encerrados
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Equipe
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/MembroEquipe' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Crianças]
+      operationId: adicionarMembroEquipe
+      summary: Inclui profissional na equipe (libera o acesso clínico)
+      x-perfis: [gestor]
+      x-auditoria: equipe.incluir
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MembroEquipeEntrada' }
+      responses:
+        '201':
+          description: Incluído
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembroEquipe' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /equipe/{id}/encerrar:
+    post:
+      tags: [Crianças]
+      operationId: encerrarMembroEquipe
+      summary: Encerra a participação do profissional (o acesso clínico termina na data informada)
+      x-perfis: [gestor]
+      x-auditoria: equipe.encerrar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fim]
+              properties:
+                fim: { $ref: '#/components/schemas/Data' }
+      responses:
+        '200':
+          description: Encerrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembroEquipe' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Responsáveis e consentimento
+  # ---------------------------------------------------------------------------
+  /responsaveis:
+    post:
+      tags: [Responsáveis e consentimento]
+      operationId: criarResponsavel
+      summary: Cadastra responsável
+      x-perfis: [gestor, recepcao]
+      x-auditoria: responsavel.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResponsavelEntrada' }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Responsavel' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /responsaveis/{id}:
+    patch:
+      tags: [Responsáveis e consentimento]
+      operationId: atualizarResponsavel
+      summary: Atualiza contato do responsável
+      x-perfis: [gestor, recepcao]
+      x-auditoria: responsavel.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResponsavelEntrada' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Responsavel' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/responsaveis:
+    get:
+      tags: [Responsáveis e consentimento]
+      operationId: listarResponsaveisCrianca
+      summary: Responsáveis da criança, parentesco e quem é representante legal
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Responsáveis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/CriancaResponsavel' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Responsáveis e consentimento]
+      operationId: vincularResponsavel
+      summary: Vincula responsável à criança
+      x-perfis: [gestor, recepcao]
+      x-auditoria: crianca.responsavel.vincular
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CriancaResponsavelEntrada' }
+      responses:
+        '201':
+          description: Vinculado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CriancaResponsavel' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /crianca-responsaveis/{id}:
+    patch:
+      tags: [Responsáveis e consentimento]
+      operationId: atualizarVinculoResponsavel
+      summary: Altera parentesco, representação legal, acesso ao portal ou encerra o vínculo
+      x-perfis: [gestor, recepcao]
+      x-auditoria: crianca.responsavel.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parentesco: { $ref: '#/components/schemas/Parentesco' }
+                parentesco_descricao: { type: string }
+                representante_legal: { type: boolean }
+                pode_acessar_portal: { type: boolean }
+                fim: { $ref: '#/components/schemas/Data' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CriancaResponsavel' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/consentimentos:
+    get:
+      tags: [Responsáveis e consentimento]
+      operationId: listarConsentimentos
+      summary: Consentimentos (ativos e revogados) da criança
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Consentimentos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Consentimento' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Responsáveis e consentimento]
+      operationId: registrarConsentimento
+      summary: Registra consentimento assinado em papel (com o termo digitalizado)
+      description: O responsável precisa ser representante legal da criança. Aceite pelo portal usa `POST /portal/criancas/{id}/consentimentos`.
+      x-perfis: [gestor, recepcao]
+      x-auditoria: consentimento.registrar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsentimentoEntrada' }
+      responses:
+        '201':
+          description: Registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consentimento' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /consentimentos/{id}/revogar:
+    post:
+      tags: [Responsáveis e consentimento]
+      operationId: registrarRevogacao
+      summary: Registra revogação comunicada à clínica fora do portal
+      x-perfis: [gestor, recepcao]
+      x-auditoria: consentimento.revogar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevogacaoEntrada' }
+      responses:
+        '200':
+          description: Revogado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consentimento' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Perfil clínico (só equipe da criança)
+  # ---------------------------------------------------------------------------
+  /criancas/{id}/perfil-clinico:
+    get:
+      tags: [Perfil clínico]
+      operationId: obterPerfilClinico
+      summary: Visão geral clínica (nível de suporte, comunicação, sensorial, interesses, adaptações, diagnósticos, histórico)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: crianca.perfil_clinico.ler
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Perfil clínico completo
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PerfilClinico' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    put:
+      tags: [Perfil clínico]
+      operationId: salvarPerfilClinico
+      summary: Salva nível de suporte, comunicação e histórico de desenvolvimento
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: crianca.perfil_clinico.salvar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PerfilClinicoEntrada' }
+      responses:
+        '200':
+          description: Salvo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PerfilClinico' }
+        '412': { $ref: '#/components/responses/PrecondicaoFalhou' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/diagnosticos:
+    post:
+      tags: [Perfil clínico]
+      operationId: registrarDiagnostico
+      summary: Registra diagnóstico informado pelo responsável ou registrado pelo profissional
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: diagnostico.registrar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiagnosticoEntrada' }
+      responses:
+        '201':
+          description: Registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Diagnostico' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /diagnosticos/{id}:
+    patch:
+      tags: [Perfil clínico]
+      operationId: atualizarDiagnostico
+      summary: Corrige ou inativa diagnóstico (alteração fica no histórico)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: diagnostico.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiagnosticoEntrada' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Diagnostico' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/itens-perfil:
+    post:
+      tags: [Perfil clínico]
+      operationId: criarItemPerfil
+      summary: Adiciona sensibilidade sensorial, interesse ou necessidade de adaptação
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: crianca.item_perfil.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemPerfilEntrada' }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPerfil' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /itens-perfil/{tipo}/{id}:
+    parameters:
+      - name: tipo
+        in: path
+        required: true
+        schema: { type: string, enum: [sensibilidade, interesse, necessidade_adaptacao] }
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Perfil clínico]
+      operationId: atualizarItemPerfil
+      summary: Atualiza item do perfil
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: crianca.item_perfil.atualizar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemPerfilEntrada' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPerfil' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Perfil clínico]
+      operationId: removerItemPerfil
+      summary: Remove item do perfil (a versão anterior fica no histórico de alterações)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: crianca.item_perfil.remover
+      responses:
+        '204': { description: Removido }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Plano terapêutico
+  # ---------------------------------------------------------------------------
+  /criancas/{id}/planos:
+    get:
+      tags: [Plano terapêutico]
+      operationId: listarPlanos
+      summary: Versões do plano (vigente, rascunho e anteriores)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.listar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Versões
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/PlanoResumo' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Plano terapêutico]
+      operationId: criarRascunhoPlano
+      summary: Cria rascunho de nova versão (vazio ou copiando o vigente)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.criar_rascunho
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                copiar_vigente: { type: boolean, default: true }
+      responses:
+        '201':
+          description: Rascunho criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plano' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /planos/{id}:
+    get:
+      tags: [Plano terapêutico]
+      operationId: obterPlano
+      summary: Plano completo com objetivos, estratégias, adaptações e frequências
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.ler
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Plano
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plano' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Plano terapêutico]
+      operationId: atualizarPlano
+      summary: Altera data da próxima revisão (rascunho ou vigente)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data_proxima_revisao: { $ref: '#/components/schemas/Data' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plano' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '412': { $ref: '#/components/responses/PrecondicaoFalhou' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /planos/{id}/publicar:
+    post:
+      tags: [Plano terapêutico]
+      operationId: publicarPlano
+      summary: Revisão concluída; o rascunho vira vigente e a versão anterior fica congelada
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.publicar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vigente_desde, data_proxima_revisao]
+              properties:
+                vigente_desde: { $ref: '#/components/schemas/Data' }
+                data_proxima_revisao: { $ref: '#/components/schemas/Data' }
+      responses:
+        '200':
+          description: Publicado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plano' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /planos/{id}/encerrar:
+    post:
+      tags: [Plano terapêutico]
+      operationId: encerrarPlano
+      summary: "Encerra o plano vigente (ex.: alta)"
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.encerrar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vigente_ate]
+              properties:
+                vigente_ate: { $ref: '#/components/schemas/Data' }
+      responses:
+        '200':
+          description: Encerrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plano' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /planos/{id}/objetivos:
+    post:
+      tags: [Plano terapêutico]
+      operationId: criarObjetivo
+      summary: Adiciona objetivo ao rascunho
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: objetivo.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ObjetivoEntrada' }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Objetivo' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /objetivos/{id}:
+    patch:
+      tags: [Plano terapêutico]
+      operationId: atualizarObjetivo
+      summary: Edita objetivo (rascunho) ou muda o status de acompanhamento (vigente)
+      description: Em plano vigente só `status`, `alcancado_em`, `visivel_responsaveis` e `ordem` podem mudar; o resto retorna 409.
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: objetivo.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ObjetivoAtualizacao' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Objetivo' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Plano terapêutico]
+      operationId: removerObjetivo
+      summary: Remove objetivo de um rascunho
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: objetivo.remover
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Removido }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /planos/{id}/itens:
+    post:
+      tags: [Plano terapêutico]
+      operationId: criarItemPlano
+      summary: Adiciona estratégia, adaptação ou frequência prevista ao rascunho
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.item.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemPlanoEntrada' }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPlano' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /planos/{plano_id}/itens/{tipo}/{id}:
+    parameters:
+      - name: plano_id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+      - name: tipo
+        in: path
+        required: true
+        schema: { type: string, enum: [estrategia, adaptacao, frequencia] }
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Plano terapêutico]
+      operationId: atualizarItemPlano
+      summary: Atualiza item do rascunho
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.item.atualizar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemPlanoEntrada' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPlano' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    delete:
+      tags: [Plano terapêutico]
+      operationId: removerItemPlano
+      summary: Remove item do rascunho
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: plano.item.remover
+      responses:
+        '204': { description: Removido }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Agenda
+  # ---------------------------------------------------------------------------
+  /agendamentos:
+    get:
+      tags: [Agenda]
+      operationId: listarAgendamentos
+      summary: Agenda por período (dia ou semana), com filtros
+      description: Profissional vê a própria agenda e a das crianças da sua equipe.
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      parameters:
+        - name: de
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/DataHora' }
+        - name: ate
+          in: query
+          required: true
+          description: No máximo 31 dias depois de `de`
+          schema: { $ref: '#/components/schemas/DataHora' }
+        - name: profissional_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: crianca_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: sala_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/StatusAgendamento' }
+          style: form
+          explode: false
+      responses:
+        '200':
+          description: Agendamentos do período (sem paginação; o intervalo é limitado)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Agendamento' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Agenda]
+      operationId: criarAgendamento
+      summary: Agenda sessão avulsa
+      x-perfis: [gestor, recepcao, profissional]
+      x-auditoria: agendamento.criar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOpcional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgendamentoEntrada' }
+      responses:
+        '201':
+          description: Agendado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agendamento' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /agendamentos/{id}:
+    get:
+      tags: [Agenda]
+      operationId: obterAgendamento
+      summary: Detalhe do agendamento
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Agendamento
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agendamento' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Agenda]
+      operationId: remarcarAgendamento
+      summary: Remarca horário, sala ou profissional (só agendamentos com status agendado)
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: agendamento.remarcar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                inicio: { $ref: '#/components/schemas/DataHora' }
+                fim: { $ref: '#/components/schemas/DataHora' }
+                sala_id: { type: [string, 'null'], format: uuid }
+                profissional_id: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Remarcado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agendamento' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /agendamentos/{id}/status:
+    post:
+      tags: [Agenda]
+      operationId: registrarStatusAgendamento
+      summary: Registra presença (realizado), falta (com ou sem justificativa) ou cancelamento
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: agendamento.status
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MudancaStatusAgendamento' }
+      responses:
+        '200':
+          description: Status registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agendamento' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /series-agendamento:
+    post:
+      tags: [Agenda]
+      operationId: criarSerieAgendamento
+      summary: Cria agendamento recorrente semanal e gera as ocorrências das próximas semanas
+      description: Ocorrências em conflito não são criadas; a resposta lista cada conflito para a recepção resolver.
+      x-perfis: [gestor, recepcao]
+      x-auditoria: serie_agendamento.criar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOpcional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SerieAgendamentoEntrada' }
+      responses:
+        '201':
+          description: Série criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SerieAgendamentoCriada' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /series-agendamento/{id}/encerrar:
+    post:
+      tags: [Agenda]
+      operationId: encerrarSerieAgendamento
+      summary: Encerra a série a partir de uma data e cancela as ocorrências futuras ainda agendadas
+      x-perfis: [gestor, recepcao]
+      x-auditoria: serie_agendamento.encerrar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [a_partir_de, justificativa]
+              properties:
+                a_partir_de: { $ref: '#/components/schemas/Data' }
+                justificativa: { type: string, minLength: 3 }
+      responses:
+        '200':
+          description: Encerrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ocorrencias_canceladas]
+                properties:
+                  ocorrencias_canceladas: { type: integer }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Sessões e observações profissionais
+  # ---------------------------------------------------------------------------
+  /sessoes:
+    get:
+      tags: [Sessões]
+      operationId: listarSessoes
+      summary: Histórico de sessões
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: sessao.listar
+      parameters:
+        - name: crianca_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: profissional_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [rascunho, finalizada, invalidada] }
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de sessões
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Sessao' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Sessões]
+      operationId: registrarSessao
+      summary: Registra a sessão de um agendamento (presença, atividades, medidas e observação)
+      description: |
+        Exige `Idempotency-Key`. Repetir a mesma chave com o mesmo corpo devolve o mesmo status e corpo da
+        primeira resposta, com o cabeçalho `Idempotent-Replayed: true`, sem duplicar o registro. Mesma chave
+        com corpo diferente retorna 422 (`idempotencia_divergente`); mesma chave ainda em processamento
+        retorna 409 (`idempotencia_em_andamento`). Marca o agendamento como realizado.
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: sessao.registrar
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessaoEntrada' }
+      responses:
+        '201':
+          description: Sessão registrada (ou repetição de uma requisição já processada)
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotent-Replayed:
+              description: Presente e verdadeiro quando a resposta é a repetição de uma requisição anterior
+              schema: { type: boolean }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sessao' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '422': { $ref: '#/components/responses/ErroValidacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /sessoes/{id}:
+    get:
+      tags: [Sessões]
+      operationId: obterSessao
+      summary: Detalhe da sessão, com observações decifradas
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: sessao.ler
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Sessão
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sessao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Sessões]
+      operationId: atualizarSessao
+      summary: Edita a sessão (rascunho livre; finalizada só pelo autor, com histórico)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: sessao.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessaoAtualizacao' }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sessao' }
+        '412': { $ref: '#/components/responses/PrecondicaoFalhou' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /sessoes/{id}/finalizar:
+    post:
+      tags: [Sessões]
+      operationId: finalizarSessao
+      summary: Finaliza a sessão (passa a contar na evolução)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: sessao.finalizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Finalizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sessao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /sessoes/{id}/invalidar:
+    post:
+      tags: [Sessões]
+      operationId: invalidarSessao
+      summary: Invalida registro feito por engano (não apaga; sai da evolução)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: sessao.invalidar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MotivoEntrada' }
+      responses:
+        '200':
+          description: Invalidada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sessao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/observacoes-profissionais:
+    get:
+      tags: [Sessões]
+      operationId: listarObservacoesProfissionais
+      summary: Observações dos profissionais sobre a criança
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: observacao_profissional.listar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de observações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Observacao' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Sessões]
+      operationId: criarObservacaoProfissional
+      summary: Registra observação
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: observacao_profissional.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ObservacaoEntrada' }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Observacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /observacoes-profissionais/{id}/invalidar:
+    post:
+      tags: [Sessões]
+      operationId: invalidarObservacaoProfissional
+      summary: Invalida observação registrada por engano (só o autor)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: observacao_profissional.invalidar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MotivoEntrada' }
+      responses:
+        '200':
+          description: Invalidada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Observacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Evolução
+  # ---------------------------------------------------------------------------
+  /criancas/{id}/evolucao:
+    get:
+      tags: [Evolução]
+      operationId: obterEvolucao
+      summary: Painel de evolução por objetivo e por habilidade, frequência e comparação entre dois períodos
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: evolucao.ler
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: de
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Data' }
+        - name: ate
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Data' }
+        - name: comparar_de
+          in: query
+          schema: { $ref: '#/components/schemas/Data' }
+        - name: comparar_ate
+          in: query
+          schema: { $ref: '#/components/schemas/Data' }
+        - name: area_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Séries e indicadores
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Evolucao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Família (visão da equipe)
+  # ---------------------------------------------------------------------------
+  /criancas/{id}/observacoes-responsaveis:
+    get:
+      tags: [Família]
+      operationId: listarObservacoesResponsaveis
+      summary: Observações registradas pelos pais no portal
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: observacao_responsavel.listar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de observações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Observacao' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/atividades-casa:
+    get:
+      tags: [Família]
+      operationId: listarAtividadesCasa
+      summary: Atividades para casa
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: status
+          in: query
+          schema: { type: string, enum: [rascunho, publicada, encerrada] }
+      responses:
+        '200':
+          description: Atividades
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/AtividadeCasa' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Família]
+      operationId: criarAtividadeCasa
+      summary: Cria atividade (rascunho)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: atividade_casa.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AtividadeCasaEntrada' }
+      responses:
+        '201':
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AtividadeCasa' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /atividades-casa/{id}:
+    patch:
+      tags: [Família]
+      operationId: atualizarAtividadeCasa
+      summary: Edita, publica (fica visível no portal) ou encerra atividade
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: atividade_casa.atualizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/AtividadeCasaEntrada'
+                - type: object
+                  properties:
+                    status: { type: string, enum: [rascunho, publicada, encerrada] }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AtividadeCasa' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /comunicados:
+    get:
+      tags: [Família]
+      operationId: listarComunicados
+      summary: Comunicados da clínica, com contagem de leitura
+      x-perfis: [gestor, recepcao, profissional]
+      parameters:
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de comunicados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Comunicado' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Família]
+      operationId: criarComunicado
+      summary: Cria comunicado (rascunho)
+      description: Profissional só pode escolher crianças da própria equipe; "todos_responsaveis" é exclusivo de gestor e recepção.
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: comunicado.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComunicadoEntrada' }
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comunicado' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /comunicados/{id}/publicar:
+    post:
+      tags: [Família]
+      operationId: publicarComunicado
+      summary: Publica e materializa os destinatários (responsáveis com acesso ao portal)
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: comunicado.publicar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Publicado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comunicado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Relatórios de evolução
+  # ---------------------------------------------------------------------------
+  /criancas/{id}/relatorios:
+    get:
+      tags: [Relatórios]
+      operationId: listarRelatorios
+      summary: Relatórios da criança
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Relatórios
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/RelatorioResumo' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Relatórios]
+      operationId: criarRelatorio
+      summary: Cria rascunho de relatório por período (pré-preenchido com os dados do período)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: relatorio.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RelatorioEntrada' }
+      responses:
+        '201':
+          description: Rascunho criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Relatorio' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /relatorios/{id}:
+    get:
+      tags: [Relatórios]
+      operationId: obterRelatorio
+      summary: Relatório com conteúdo
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: relatorio.ler
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Relatório
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Relatorio' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    patch:
+      tags: [Relatórios]
+      operationId: editarRelatorio
+      summary: Edita o rascunho (seções, objetivos incluídos, textos)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: relatorio.editar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                titulo: { type: string, minLength: 2, maxLength: 200 }
+                conteudo: { $ref: '#/components/schemas/ConteudoRelatorio' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Relatorio' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '412': { $ref: '#/components/responses/PrecondicaoFalhou' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /relatorios/{id}/finalizar:
+    post:
+      tags: [Relatórios]
+      operationId: finalizarRelatorio
+      summary: Congela o conteúdo e enfileira a geração do PDF (202)
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: relatorio.finalizar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '202':
+          description: PDF em geração; consultar o relatório até `pdf_disponivel` ser verdadeiro
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Relatorio' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /relatorios/{id}/liberar:
+    post:
+      tags: [Relatórios]
+      operationId: liberarRelatorio
+      summary: Libera o relatório finalizado para os responsáveis no portal
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: relatorio.liberar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Liberado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Relatorio' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /relatorios/{id}/pdf:
+    get:
+      tags: [Relatórios]
+      operationId: baixarRelatorioPdf
+      summary: URL assinada (5 minutos) para baixar o PDF
+      x-perfis: [profissional]
+      x-regra-equipe: true
+      x-auditoria: relatorio.baixar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: URL temporária
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlAssinada' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Documentos (upload direto ao armazenamento com URL assinada)
+  # ---------------------------------------------------------------------------
+  /documentos:
+    post:
+      tags: [Documentos]
+      operationId: iniciarUpload
+      summary: Registra metadados e devolve URL assinada de upload (PUT, 5 minutos)
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: documento.iniciar_upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocumentoEntrada' }
+      responses:
+        '201':
+          description: Documento pendente e URL de upload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documento, upload]
+                properties:
+                  documento: { $ref: '#/components/schemas/Documento' }
+                  upload: { $ref: '#/components/schemas/UrlAssinada' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /documentos/{id}/confirmar:
+    post:
+      tags: [Documentos]
+      operationId: confirmarUpload
+      summary: Confirma o upload; a API confere tamanho, tipo e SHA-256 no armazenamento
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: documento.confirmar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Documento disponível
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Documento' }
+        '422': { $ref: '#/components/responses/ErroValidacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /documentos/{id}/download:
+    get:
+      tags: [Documentos]
+      operationId: baixarDocumento
+      summary: URL assinada de download (5 minutos)
+      description: Documentos clínicos (laudo, relatório) exigem equipe da criança; termos de consentimento também são acessíveis por gestor e recepção.
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      x-auditoria: documento.baixar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: URL temporária
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlAssinada' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/documentos:
+    get:
+      tags: [Documentos]
+      operationId: listarDocumentosCrianca
+      summary: Documentos da criança visíveis para o perfil atual
+      x-perfis: [gestor, recepcao, profissional]
+      x-regra-equipe: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: categoria
+          in: query
+          schema: { $ref: '#/components/schemas/CategoriaDocumento' }
+      responses:
+        '200':
+          description: Documentos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Documento' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Indicadores e painéis
+  # ---------------------------------------------------------------------------
+  /indicadores:
+    get:
+      tags: [Indicadores]
+      operationId: obterIndicadores
+      summary: Sessões realizadas, faltas, ocupação da agenda, pacientes ativos e planos com revisão vencida
+      x-perfis: [gestor]
+      parameters:
+        - name: de
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Data' }
+        - name: ate
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Data' }
+        - name: profissional_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Indicadores agregados (sem dado clínico)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Indicadores' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /painel/meu-dia:
+    get:
+      tags: [Indicadores]
+      operationId: obterMeuDia
+      summary: Atendimentos de hoje, sessões a registrar e planos com revisão vencida do profissional
+      x-perfis: [profissional]
+      responses:
+        '200':
+          description: Painel do dia
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeuDia' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Auditoria e histórico
+  # ---------------------------------------------------------------------------
+  /auditoria:
+    get:
+      tags: [Auditoria]
+      operationId: listarAuditoria
+      summary: Trilha de auditoria da clínica (quem acessou ou alterou o quê)
+      x-perfis: [gestor]
+      x-auditoria: auditoria.consultar
+      parameters:
+        - name: crianca_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: usuario_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: acao
+          in: query
+          schema: { type: string, examples: ['sessao.ler'] }
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de eventos (mais recentes primeiro)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/EventoAuditoria' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /historico/{recurso}/{id}:
+    get:
+      tags: [Auditoria]
+      operationId: obterHistoricoAlteracoes
+      summary: Histórico campo a campo de um registro
+      description: Mesma regra de acesso do recurso consultado. Campos cifrados aparecem como "alterado", sem conteúdo, para quem não tem acesso clínico.
+      x-perfis: [gestor, profissional]
+      x-regra-equipe: true
+      x-auditoria: historico.consultar
+      parameters:
+        - name: recurso
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [criancas, perfil_crianca, diagnosticos, planos_terapeuticos, objetivos, sessoes, agendamentos,
+                   relatorios, consentimentos, crianca_responsavel, equipe_crianca]
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Alterações em ordem cronológica
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Alteracao' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # LGPD (atendimento aos titulares, visão da clínica)
+  # ---------------------------------------------------------------------------
+  /solicitacoes-titular:
+    get:
+      tags: [LGPD]
+      operationId: listarSolicitacoesTitular
+      summary: Solicitações de titulares (acesso, correção, portabilidade...) com prazo
+      x-perfis: [gestor]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [aberta, em_andamento, atendida, negada] }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de solicitações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/SolicitacaoTitular' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /solicitacoes-titular/{id}:
+    patch:
+      tags: [LGPD]
+      operationId: responderSolicitacaoTitular
+      summary: Atualiza andamento ou responde a solicitação
+      x-perfis: [gestor]
+      x-auditoria: lgpd.solicitacao.responder
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [em_andamento, atendida, negada] }
+                resposta: { type: string }
+      responses:
+        '200':
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SolicitacaoTitular' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /criancas/{id}/exportacoes:
+    post:
+      tags: [LGPD]
+      operationId: exportarDadosCrianca
+      summary: Gera o pacote de dados da criança (JSON + PDFs) para portabilidade (202, assíncrono)
+      x-perfis: [gestor]
+      x-auditoria: lgpd.exportacao.gerar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitacao_id]
+              properties:
+                solicitacao_id: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '202':
+          description: Exportação enfileirada; o documento é anexado à solicitação
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SolicitacaoTitular' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  # ---------------------------------------------------------------------------
+  # Portal dos responsáveis (só crianças vinculadas com pode_acessar_portal)
+  # ---------------------------------------------------------------------------
+  /portal/criancas:
+    get:
+      tags: [Portal]
+      operationId: portalListarCriancas
+      summary: Crianças do responsável nesta clínica
+      x-perfis: [responsavel]
+      responses:
+        '200':
+          description: Crianças
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/CriancaPortal' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/criancas/{id}/inicio:
+    get:
+      tags: [Portal]
+      operationId: portalInicio
+      summary: Próxima sessão e novidades (relatórios, atividades e comunicados não vistos)
+      x-perfis: [responsavel]
+      x-auditoria: portal.inicio
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Resumo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InicioPortal' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/criancas/{id}/agenda:
+    get:
+      tags: [Portal]
+      operationId: portalAgenda
+      summary: Agenda da criança
+      x-perfis: [responsavel]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+      responses:
+        '200':
+          description: Agendamentos (sem justificativas internas)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/AgendamentoPortal' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/criancas/{id}/evolucao:
+    get:
+      tags: [Portal]
+      operationId: portalEvolucao
+      summary: Evolução resumida dos objetivos que o profissional marcou como visíveis
+      x-perfis: [responsavel]
+      x-auditoria: portal.evolucao.ler
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+      responses:
+        '200':
+          description: Séries liberadas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Evolucao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/criancas/{id}/relatorios:
+    get:
+      tags: [Portal]
+      operationId: portalRelatorios
+      summary: Relatórios liberados
+      x-perfis: [responsavel]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Relatórios com status liberado_responsaveis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/RelatorioResumo' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/relatorios/{id}/pdf:
+    get:
+      tags: [Portal]
+      operationId: portalBaixarRelatorio
+      summary: URL assinada do PDF de um relatório liberado
+      x-perfis: [responsavel]
+      x-auditoria: portal.relatorio.baixar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: URL temporária
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlAssinada' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/criancas/{id}/atividades-casa:
+    get:
+      tags: [Portal]
+      operationId: portalAtividadesCasa
+      summary: Atividades publicadas
+      x-perfis: [responsavel]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Atividades
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/AtividadeCasa' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/comunicados:
+    get:
+      tags: [Portal]
+      operationId: portalComunicados
+      summary: Comunicados recebidos
+      x-perfis: [responsavel]
+      parameters:
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de comunicados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/ComunicadoRecebido' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/comunicados/{id}/lido:
+    post:
+      tags: [Portal]
+      operationId: portalMarcarComunicadoLido
+      summary: Marca comunicado como lido (idempotente)
+      x-perfis: [responsavel]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Marcado }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/criancas/{id}/observacoes:
+    get:
+      tags: [Portal]
+      operationId: portalListarObservacoes
+      summary: Observações que o próprio responsável registrou
+      x-perfis: [responsavel]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de observações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados, paginacao]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/Observacao' } }
+                  paginacao: { $ref: '#/components/schemas/Paginacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Portal]
+      operationId: portalCriarObservacao
+      summary: Registra observação sobre o desenvolvimento da criança
+      x-perfis: [responsavel]
+      x-auditoria: portal.observacao.criar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ObservacaoEntrada' }
+      responses:
+        '201':
+          description: Registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Observacao' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/observacoes/{id}:
+    delete:
+      tags: [Portal]
+      operationId: portalRetirarObservacao
+      summary: Retira a própria observação (sai da visão da equipe; a linha é retida)
+      x-perfis: [responsavel]
+      x-auditoria: portal.observacao.retirar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Retirada }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/criancas/{id}/consentimentos:
+    get:
+      tags: [Portal]
+      operationId: portalListarConsentimentos
+      summary: Termos vigentes e situação de cada consentimento
+      x-perfis: [responsavel]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Consentimentos e termos pendentes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [consentimentos, termos_pendentes]
+                properties:
+                  consentimentos: { type: array, items: { $ref: '#/components/schemas/Consentimento' } }
+                  termos_pendentes: { type: array, items: { $ref: '#/components/schemas/Termo' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Portal]
+      operationId: portalConsentir
+      summary: Aceite eletrônico de um termo (só representante legal)
+      x-perfis: [responsavel]
+      x-auditoria: portal.consentimento.conceder
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [termo_id, texto_sha256]
+              properties:
+                termo_id: { $ref: '#/components/schemas/Uuid' }
+                texto_sha256:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                  description: Hash do texto exibido na tela, para provar qual versão foi aceita
+      responses:
+        '201':
+          description: Consentimento registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consentimento' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/consentimentos/{id}/revogar:
+    post:
+      tags: [Portal]
+      operationId: portalRevogarConsentimento
+      summary: Revoga consentimento (LGPD art. 8º, § 5º)
+      x-perfis: [responsavel]
+      x-auditoria: portal.consentimento.revogar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevogacaoEntrada' }
+      responses:
+        '200':
+          description: Revogado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consentimento' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/solicitacoes:
+    get:
+      tags: [Portal]
+      operationId: portalListarSolicitacoes
+      summary: Solicitações LGPD feitas pelo responsável
+      x-perfis: [responsavel]
+      responses:
+        '200':
+          description: Solicitações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dados]
+                properties:
+                  dados: { type: array, items: { $ref: '#/components/schemas/SolicitacaoTitular' } }
+        '4XX': { $ref: '#/components/responses/Erro' }
+    post:
+      tags: [Portal]
+      operationId: portalCriarSolicitacao
+      summary: Abre solicitação de direito do titular (art. 18) em nome da criança
+      x-perfis: [responsavel]
+      x-auditoria: portal.solicitacao.criar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SolicitacaoTitularEntrada' }
+      responses:
+        '201':
+          description: Solicitação aberta; prazo calculado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SolicitacaoTitular' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+  /portal/solicitacoes/{id}/exportacao:
+    get:
+      tags: [Portal]
+      operationId: portalBaixarExportacao
+      summary: URL assinada do pacote de dados de uma solicitação de portabilidade atendida
+      x-perfis: [responsavel]
+      x-auditoria: portal.exportacao.baixar
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: URL temporária
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlAssinada' }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Access token de 15 minutos assinado pela API. Claims: `sub` (usuário), `cid` (clínica), `perfil`,
+        `pid` (profissional, quando houver), `amr` (inclui `otp` quando o 2FA foi feito), `jti`.
+    cookieRefresh:
+      type: apiKey
+      in: cookie
+      name: nc_refresh
+      description: Refresh token opaco (256 bits), httpOnly, Secure, SameSite=Strict, Path=/v1/auth, validade de 7 dias com rotação.
+
+  headers:
+    Location:
+      description: URL do recurso criado
+      schema: { type: string }
+    ETag:
+      description: Versão do recurso para controle de concorrência (enviar em If-Match)
+      schema: { type: string }
+    CookieRefresh:
+      description: Novo refresh token (cookie httpOnly)
+      schema: { type: string }
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    Limite:
+      name: limite
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Valor opaco de `paginacao.proximo_cursor` da página anterior
+      schema: { type: string }
+    De:
+      name: de
+      in: query
+      schema: { $ref: '#/components/schemas/Data' }
+    Ate:
+      name: ate
+      in: query
+      schema: { $ref: '#/components/schemas/Data' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID gerado pelo cliente por tentativa lógica; guardado por 24 horas
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    IdempotencyKeyOpcional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: ETag lido antes da edição; se o recurso mudou, a API retorna 412
+      schema: { type: string }
+
+  responses:
+    Erro:
+      description: Erro do cliente (formato RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NaoAutenticado:
+      description: Token ausente, inválido ou expirado
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    SemPermissao:
+      description: Perfil sem permissão, ou criança fora da equipe do profissional
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NaoEncontrado:
+      description: Recurso inexistente (ou de outra clínica, que é indistinguível)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    Conflito:
+      description: Conflito de estado (horário ocupado, plano já publicado, duplicidade)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    PrecondicaoFalhou:
+      description: O recurso mudou desde a leitura (If-Match não confere)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ErroValidacao:
+      description: Dados inválidos
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+          example:
+            type: https://neurocare.example/problemas/validacao
+            title: Dados inválidos
+            status: 422
+            detail: 2 campos com problema
+            instance: /v1/sessoes
+            codigo: validacao
+            request_id: 3f1c2b8e-8a8d-4b8e-9a51-0c6a2d9e7f10
+            erros:
+              - campo: medidas[0].valor
+                mensagem: Valor 9 fora da escala 0..4 do objetivo
+              - campo: agendamento_id
+                mensagem: Agendamento já tem sessão registrada
+    MuitasRequisicoes:
+      description: Limite de requisições excedido
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+
+  schemas:
+    # ---- Tipos básicos ----
+    Uuid: { type: string, format: uuid }
+    Data: { type: string, format: date }
+    DataHora: { type: string, format: date-time }
+    Perfil:
+      type: string
+      enum: [gestor, recepcao, profissional, responsavel]
+    Profissao:
+      type: string
+      enum: [psicologia, fonoaudiologia, terapia_ocupacional, fisioterapia, psicopedagogia, analise_do_comportamento, outra]
+    Parentesco:
+      type: string
+      enum: [mae, pai, avo, irmao, tio, tutor_legal, guardiao, outro]
+    StatusAgendamento:
+      type: string
+      enum: [agendado, realizado, falta, cancelado]
+    CategoriaDocumento:
+      type: string
+      enum: [laudo, termo_consentimento, relatorio, material_atividade, exportacao_dados, outro]
+    FonteInformacao:
+      type: string
+      enum: [informado_por_responsavel, registrado_por_profissional]
+    Senha:
+      type: string
+      minLength: 12
+      maxLength: 128
+      description: Mínimo de 12 caracteres; verificada contra lista de senhas vazadas
+    Paginacao:
+      type: object
+      required: [proximo_cursor]
+      properties:
+        proximo_cursor: { type: [string, 'null'], description: Nulo na última página }
+    Problema:
+      type: object
+      description: RFC 9457 (Problem Details for HTTP APIs), com extensões `codigo`, `erros` e `request_id`
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        codigo:
+          type: string
+          description: Código estável para o frontend traduzir
+          examples: [validacao, nao_autenticado, sem_permissao, fora_da_equipe, nao_encontrado, conflito_agenda,
+                     plano_nao_editavel, idempotencia_divergente, idempotencia_em_andamento, limite_excedido,
+                     segundo_fator_necessario, precondicao_falhou, clinica_suspensa]
+        erros:
+          type: array
+          items:
+            type: object
+            required: [campo, mensagem]
+            properties:
+              campo: { type: string }
+              mensagem: { type: string }
+        request_id: { $ref: '#/components/schemas/Uuid' }
+    UrlAssinada:
+      type: object
+      required: [url, metodo, expira_em]
+      properties:
+        url: { type: string, format: uri }
+        metodo: { type: string, enum: [GET, PUT] }
+        expira_em: { $ref: '#/components/schemas/DataHora' }
+        cabecalhos:
+          type: object
+          additionalProperties: { type: string }
+          description: Cabeçalhos obrigatórios no upload (Content-Type, x-amz-checksum-sha256)
+
+    # ---- Autenticação ----
+    LoginEntrada:
+      type: object
+      required: [email, senha]
+      properties:
+        email: { type: string, format: email }
+        senha: { type: string, maxLength: 128 }
+    Tokens:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, const: 900 }
+    ContextoDisponivel:
+      type: object
+      required: [clinica_id, clinica_nome, perfis]
+      properties:
+        clinica_id: { $ref: '#/components/schemas/Uuid' }
+        clinica_nome: { type: string }
+        perfis: { type: array, items: { $ref: '#/components/schemas/Perfil' } }
+    ResultadoLogin:
+      type: object
+      required: [etapa]
+      properties:
+        etapa:
+          type: string
+          enum: [concluido, segundo_fator, configurar_segundo_fator, escolher_contexto]
+        desafio_2fa: { type: string, description: Presente quando etapa = segundo_fator }
+        tokens: { $ref: '#/components/schemas/Tokens' }
+        contextos:
+          type: array
+          items: { $ref: '#/components/schemas/ContextoDisponivel' }
+    UsuarioAtual:
+      type: object
+      required: [id, nome, email, contextos]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        email: { type: string, format: email }
+        telefone: { type: [string, 'null'] }
+        dois_fatores_ativo: { type: boolean }
+        contexto_atual:
+          type: [object, 'null']
+          properties:
+            clinica_id: { $ref: '#/components/schemas/Uuid' }
+            perfil: { $ref: '#/components/schemas/Perfil' }
+            profissional_id: { type: [string, 'null'], format: uuid }
+            permissoes: { type: array, items: { type: string }, examples: [[agenda.editar, crianca.clinico.ler]] }
+        contextos:
+          type: array
+          items: { $ref: '#/components/schemas/ContextoDisponivel' }
+
+    # ---- Clínica e catálogos ----
+    ClinicaEntrada:
+      type: object
+      properties:
+        nome: { type: string, minLength: 2, maxLength: 200 }
+        razao_social: { type: string }
+        cnpj: { type: string, pattern: '^[0-9]{14}$' }
+        fuso_horario: { type: string, default: America/Sao_Paulo }
+        encarregado_nome: { type: string }
+        encarregado_email: { type: string, format: email }
+        configuracoes:
+          type: object
+          description: "Preferências da clínica (ex.: duração padrão da sessão, horário de funcionamento)"
+          properties:
+            duracao_sessao_padrao_min: { type: integer, minimum: 15, maximum: 240 }
+            horario_funcionamento:
+              type: array
+              items:
+                type: object
+                required: [dia_semana, inicio, fim]
+                properties:
+                  dia_semana: { type: integer, minimum: 0, maximum: 6 }
+                  inicio: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+                  fim: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+    Clinica:
+      allOf:
+        - $ref: '#/components/schemas/ClinicaEntrada'
+        - type: object
+          required: [id, nome, status, criado_em]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            status: { type: string, enum: [ativa, suspensa, encerrada] }
+            criado_em: { $ref: '#/components/schemas/DataHora' }
+    SalaEntrada:
+      type: object
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 100 }
+        ativa: { type: boolean }
+    Sala:
+      type: object
+      required: [id, nome, ativa]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        ativa: { type: boolean }
+    AreaEntrada:
+      type: object
+      properties:
+        nome: { type: string, minLength: 2, maxLength: 100, examples: [Comunicação] }
+        ativa: { type: boolean }
+    Area:
+      type: object
+      required: [id, nome, ativa]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        ativa: { type: boolean }
+    HabilidadeEntrada:
+      type: object
+      properties:
+        area_id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string, minLength: 2, maxLength: 200, examples: [Pedir ajuda] }
+        descricao: { type: string }
+        ativa: { type: boolean }
+    Habilidade:
+      type: object
+      required: [id, area_id, nome, ativa]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        area_id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        descricao: { type: [string, 'null'] }
+        ativa: { type: boolean }
+    TermoEntrada:
+      type: object
+      required: [finalidade, versao, texto]
+      properties:
+        finalidade: { type: string, enum: [atendimento_e_prontuario, portal_responsaveis] }
+        versao: { type: string, pattern: '^[0-9]+(\.[0-9]+)*$' }
+        texto: { type: string, minLength: 50 }
+    Termo:
+      type: object
+      required: [id, finalidade, versao, texto, texto_sha256, publicado_em]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        finalidade: { type: string, enum: [atendimento_e_prontuario, portal_responsaveis, ia_apoio_profissional] }
+        versao: { type: string }
+        texto: { type: string }
+        texto_sha256: { type: string }
+        publicado_em: { $ref: '#/components/schemas/DataHora' }
+        substituido_em: { type: [string, 'null'], format: date-time }
+
+    # ---- Equipe ----
+    Vinculo:
+      type: object
+      required: [id, usuario_id, nome, email, perfil, status]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        usuario_id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        email: { type: string, format: email }
+        perfil: { $ref: '#/components/schemas/Perfil' }
+        status: { type: string, enum: [ativo, suspenso, encerrado] }
+        dois_fatores_ativo: { type: boolean }
+        inicio: { $ref: '#/components/schemas/DataHora' }
+        fim: { type: [string, 'null'], format: date-time }
+    ConviteEntrada:
+      type: object
+      required: [email, perfil]
+      properties:
+        email: { type: string, format: email }
+        perfil: { $ref: '#/components/schemas/Perfil' }
+        profissional_id: { $ref: '#/components/schemas/Uuid' }
+        responsavel_id: { $ref: '#/components/schemas/Uuid' }
+    Convite:
+      type: object
+      required: [id, email, perfil, expira_em]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        email: { type: string, format: email }
+        perfil: { $ref: '#/components/schemas/Perfil' }
+        expira_em: { $ref: '#/components/schemas/DataHora' }
+        aceito_em: { type: [string, 'null'], format: date-time }
+        revogado_em: { type: [string, 'null'], format: date-time }
+    ProfissionalEntrada:
+      type: object
+      properties:
+        nome: { type: string, minLength: 2, maxLength: 200 }
+        email: { type: string, format: email }
+        profissao: { $ref: '#/components/schemas/Profissao' }
+        profissao_descricao: { type: string }
+        conselho_sigla: { type: string, examples: [CRFa] }
+        conselho_numero: { type: string }
+        conselho_uf: { type: string, pattern: '^[A-Z]{2}$' }
+        status: { type: string, enum: [ativo, inativo] }
+    Profissional:
+      type: object
+      required: [id, nome, email, profissao, status, conta_ativa]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        email: { type: string, format: email }
+        profissao: { $ref: '#/components/schemas/Profissao' }
+        profissao_descricao: { type: [string, 'null'] }
+        conselho_sigla: { type: [string, 'null'] }
+        conselho_numero: { type: [string, 'null'] }
+        conselho_uf: { type: [string, 'null'] }
+        status: { type: string, enum: [ativo, inativo] }
+        conta_ativa: { type: boolean, description: Verdadeiro quando o convite já foi aceito }
+    DisponibilidadeEntrada:
+      type: object
+      required: [dia_semana, hora_inicio, hora_fim]
+      properties:
+        dia_semana: { type: integer, minimum: 0, maximum: 6, description: 0 = domingo }
+        hora_inicio: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+        hora_fim: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+        sala_id: { $ref: '#/components/schemas/Uuid' }
+        vigente_de: { $ref: '#/components/schemas/Data' }
+        vigente_ate: { $ref: '#/components/schemas/Data' }
+    Disponibilidade:
+      allOf:
+        - $ref: '#/components/schemas/DisponibilidadeEntrada'
+        - type: object
+          required: [id, profissional_id]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            profissional_id: { $ref: '#/components/schemas/Uuid' }
+
+    # ---- Crianças e responsáveis ----
+    CriancaEntrada:
+      type: object
+      required: [nome, data_nascimento]
+      properties:
+        nome: { type: string, minLength: 2, maxLength: 200, examples: [Criança Exemplo] }
+        nome_preferido: { type: string }
+        data_nascimento: { $ref: '#/components/schemas/Data' }
+        sexo: { type: string, enum: [feminino, masculino, intersexo, nao_informado] }
+        cpf: { type: string, pattern: '^[0-9]{11}$', writeOnly: true }
+        data_inicio_atendimento: { $ref: '#/components/schemas/Data' }
+    CriancaAtualizacao:
+      type: object
+      properties:
+        nome: { type: string, minLength: 2, maxLength: 200 }
+        nome_preferido: { type: string }
+        data_nascimento: { $ref: '#/components/schemas/Data' }
+        sexo: { type: string, enum: [feminino, masculino, intersexo, nao_informado] }
+        cpf: { type: string, pattern: '^[0-9]{11}$', writeOnly: true }
+        status: { type: string, enum: [ativa, inativa] }
+        data_encerramento: { $ref: '#/components/schemas/Data' }
+        motivo_encerramento: { type: string }
+        arquivada: { type: boolean }
+    Crianca:
+      type: object
+      required: [id, nome, data_nascimento, idade_anos, status]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        nome_preferido: { type: [string, 'null'] }
+        data_nascimento: { $ref: '#/components/schemas/Data' }
+        idade_anos: { type: integer }
+        sexo: { type: string }
+        cpf_final: { type: [string, 'null'], description: 'Só os 2 últimos dígitos, ex.: ***.***.***-45' }
+        status: { type: string, enum: [ativa, inativa] }
+        data_inicio_atendimento: { type: [string, 'null'], format: date }
+        data_encerramento: { type: [string, 'null'], format: date }
+        arquivada: { type: boolean }
+    CriancaPortal:
+      type: object
+      required: [id, nome, parentesco]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        nome_preferido: { type: [string, 'null'] }
+        parentesco: { $ref: '#/components/schemas/Parentesco' }
+        representante_legal: { type: boolean }
+    ResponsavelEntrada:
+      type: object
+      properties:
+        nome: { type: string, minLength: 2, maxLength: 200 }
+        email: { type: string, format: email }
+        telefone: { type: string, pattern: '^\+?[0-9]{10,15}$' }
+        cpf: { type: string, pattern: '^[0-9]{11}$', writeOnly: true }
+    Responsavel:
+      type: object
+      required: [id, nome, tem_acesso_portal]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nome: { type: string }
+        email: { type: [string, 'null'], format: email }
+        telefone: { type: [string, 'null'] }
+        cpf_final: { type: [string, 'null'] }
+        tem_acesso_portal: { type: boolean }
+    CriancaResponsavelEntrada:
+      type: object
+      required: [responsavel_id, parentesco, representante_legal]
+      properties:
+        responsavel_id: { $ref: '#/components/schemas/Uuid' }
+        parentesco: { $ref: '#/components/schemas/Parentesco' }
+        parentesco_descricao: { type: string }
+        representante_legal: { type: boolean }
+        pode_acessar_portal: { type: boolean, default: false }
+    CriancaResponsavel:
+      type: object
+      required: [id, responsavel, parentesco, representante_legal, pode_acessar_portal, inicio]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        responsavel: { $ref: '#/components/schemas/Responsavel' }
+        parentesco: { $ref: '#/components/schemas/Parentesco' }
+        parentesco_descricao: { type: [string, 'null'] }
+        representante_legal: { type: boolean }
+        pode_acessar_portal: { type: boolean }
+        inicio: { $ref: '#/components/schemas/Data' }
+        fim: { type: [string, 'null'], format: date }
+    MembroEquipeEntrada:
+      type: object
+      required: [profissional_id]
+      properties:
+        profissional_id: { $ref: '#/components/schemas/Uuid' }
+        funcao: { type: string, examples: [Fonoaudióloga de referência] }
+        inicio: { $ref: '#/components/schemas/Data' }
+    MembroEquipe:
+      type: object
+      required: [id, profissional, inicio]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        profissional: { $ref: '#/components/schemas/Profissional' }
+        funcao: { type: [string, 'null'] }
+        inicio: { $ref: '#/components/schemas/Data' }
+        fim: { type: [string, 'null'], format: date }
+    ConsentimentoEntrada:
+      type: object
+      required: [responsavel_id, termo_id, evidencia_documento_id]
+      properties:
+        responsavel_id: { $ref: '#/components/schemas/Uuid' }
+        termo_id: { $ref: '#/components/schemas/Uuid' }
+        evidencia_documento_id: { $ref: '#/components/schemas/Uuid' }
+        concedido_em: { $ref: '#/components/schemas/DataHora' }
+    RevogacaoEntrada:
+      type: object
+      properties:
+        motivo: { type: string, maxLength: 1000 }
+        responsavel_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Obrigatório quando registrado pela clínica
+    Consentimento:
+      type: object
+      required: [id, crianca_id, responsavel_id, termo, meio, concedido_em]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        crianca_id: { $ref: '#/components/schemas/Uuid' }
+        responsavel_id: { $ref: '#/components/schemas/Uuid' }
+        termo:
+          type: object
+          required: [id, finalidade, versao]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            finalidade: { type: string }
+            versao: { type: string }
+        meio: { type: string, enum: [assinatura_digitalizada, aceite_eletronico] }
+        concedido_em: { $ref: '#/components/schemas/DataHora' }
+        revogado_em: { type: [string, 'null'], format: date-time }
+        motivo_revogacao: { type: [string, 'null'] }
+
+    # ---- Perfil clínico ----
+    PerfilClinicoEntrada:
+      type: object
+      properties:
+        nivel_suporte: { type: [integer, 'null'], minimum: 1, maximum: 3 }
+        nivel_suporte_fonte: { $ref: '#/components/schemas/FonteInformacao' }
+        comunicacao_tipo: { type: [string, 'null'], enum: [verbal, nao_verbal, null] }
+        comunicacao_descricao: { type: [string, 'null'] }
+        recursos_comunicacao: { type: array, items: { type: string }, examples: [[CAA, gestos]] }
+        historico_desenvolvimento: { $ref: '#/components/schemas/HistoricoDesenvolvimento' }
+    HistoricoDesenvolvimento:
+      type: object
+      description: Documento livre e estruturado da anamnese; validado pela API e guardado cifrado.
+      properties:
+        gestacao_e_nascimento: { type: string }
+        marcos:
+          type: array
+          items:
+            type: object
+            required: [marco]
+            properties:
+              marco: { type: string, examples: [Primeiras palavras] }
+              idade_meses: { type: integer, minimum: 0 }
+              observacao: { type: string }
+        historico_escolar: { type: string }
+        atendimentos_anteriores: { type: string }
+        observacoes: { type: string }
+    Diagnostico:
+      allOf:
+        - $ref: '#/components/schemas/DiagnosticoEntrada'
+        - type: object
+          required: [id, criado_em]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            registrado_por_profissional_id: { type: [string, 'null'], format: uuid }
+            criado_em: { $ref: '#/components/schemas/DataHora' }
+    DiagnosticoEntrada:
+      type: object
+      required: [descricao, fonte]
+      properties:
+        descricao: { type: string, minLength: 2, maxLength: 500 }
+        cid_versao: { type: string, enum: [CID-10, CID-11] }
+        cid_codigo: { type: string, pattern: '^[0-9A-Z]{3,4}(\.[0-9A-Z]{1,4})?$', examples: [F84.0] }
+        fonte: { $ref: '#/components/schemas/FonteInformacao' }
+        informado_por_responsavel_id: { $ref: '#/components/schemas/Uuid' }
+        data_diagnostico: { $ref: '#/components/schemas/Data' }
+        laudo_documento_id: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [ativo, inativo] }
+    ItemPerfilEntrada:
+      type: object
+      required: [tipo, descricao]
+      properties:
+        tipo: { type: string, enum: [sensibilidade, interesse, necessidade_adaptacao] }
+        descricao: { type: string, minLength: 2, maxLength: 1000 }
+        sistema:
+          type: string
+          enum: [auditivo, visual, tatil, olfativo, gustativo, vestibular, proprioceptivo, interoceptivo]
+          description: Só para sensibilidade
+        tipo_resposta:
+          type: string
+          enum: [hiper_responsivo, hipo_responsivo, busca_sensorial]
+          description: Só para sensibilidade
+        o_que_ajuda: { type: string, description: Só para sensibilidade }
+        destaque: { type: boolean, description: Só para sensibilidade; aparece no topo do perfil }
+        contexto: { type: string, description: Só para necessidade de adaptação }
+        observacao: { type: string, description: Só para interesse }
+    ItemPerfil:
+      allOf:
+        - $ref: '#/components/schemas/ItemPerfilEntrada'
+        - type: object
+          required: [id]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+    PerfilClinico:
+      type: object
+      required: [crianca, diagnosticos, sensibilidades, interesses, necessidades_adaptacao]
+      properties:
+        crianca: { $ref: '#/components/schemas/Crianca' }
+        nivel_suporte: { type: [integer, 'null'] }
+        nivel_suporte_fonte: { type: [string, 'null'] }
+        comunicacao_tipo: { type: [string, 'null'] }
+        comunicacao_descricao: { type: [string, 'null'] }
+        recursos_comunicacao: { type: array, items: { type: string } }
+        historico_desenvolvimento: { $ref: '#/components/schemas/HistoricoDesenvolvimento' }
+        diagnosticos: { type: array, items: { $ref: '#/components/schemas/Diagnostico' } }
+        sensibilidades: { type: array, items: { $ref: '#/components/schemas/ItemPerfil' } }
+        interesses: { type: array, items: { $ref: '#/components/schemas/ItemPerfil' } }
+        necessidades_adaptacao: { type: array, items: { $ref: '#/components/schemas/ItemPerfil' } }
+        atualizado_em: { $ref: '#/components/schemas/DataHora' }
+
+    # ---- Plano terapêutico ----
+    PlanoResumo:
+      type: object
+      required: [id, versao, status]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        versao: { type: integer }
+        status: { type: string, enum: [rascunho, vigente, substituido, encerrado] }
+        vigente_desde: { type: [string, 'null'], format: date }
+        vigente_ate: { type: [string, 'null'], format: date }
+        data_proxima_revisao: { type: [string, 'null'], format: date }
+        revisao_vencida: { type: boolean }
+        revisado_por: { type: [string, 'null'], description: Nome do profissional que revisou }
+        revisado_em: { type: [string, 'null'], format: date-time }
+    Plano:
+      allOf:
+        - $ref: '#/components/schemas/PlanoResumo'
+        - type: object
+          required: [crianca_id, objetivos, estrategias_gerais, adaptacoes, frequencias]
+          properties:
+            crianca_id: { $ref: '#/components/schemas/Uuid' }
+            objetivos: { type: array, items: { $ref: '#/components/schemas/Objetivo' } }
+            estrategias_gerais: { type: array, items: { $ref: '#/components/schemas/ItemPlano' } }
+            adaptacoes: { type: array, items: { $ref: '#/components/schemas/ItemPlano' } }
+            frequencias: { type: array, items: { $ref: '#/components/schemas/ItemPlano' } }
+    ObjetivoEntrada:
+      type: object
+      required: [area_id, horizonte, descricao, criterio_alcance, tipo_medida]
+      properties:
+        area_id: { $ref: '#/components/schemas/Uuid' }
+        horizonte: { type: string, enum: [curto, medio, longo] }
+        descricao: { type: string, minLength: 5, maxLength: 2000, examples: [Pedir ajuda usando gesto ou palavra] }
+        criterio_alcance: { type: string, minLength: 5, maxLength: 2000, examples: [Nível 3 ou mais em 4 de 5 sessões seguidas] }
+        tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
+        escala_min: { type: integer }
+        escala_max: { type: integer }
+        escala_rotulos:
+          type: object
+          additionalProperties: { type: string }
+          examples: [{ '0': não realiza, '4': independente }]
+        meta_valor: { type: number }
+        profissional_responsavel_id: { $ref: '#/components/schemas/Uuid' }
+        habilidade_ids: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
+        visivel_responsaveis: { type: boolean, default: false }
+        ordem: { type: integer }
+    ObjetivoAtualizacao:
+      allOf:
+        - $ref: '#/components/schemas/ObjetivoEntrada'
+        - type: object
+          properties:
+            status: { type: string, enum: [em_andamento, alcancado, suspenso, reavaliar] }
+            alcancado_em: { $ref: '#/components/schemas/Data' }
+    Objetivo:
+      allOf:
+        - $ref: '#/components/schemas/ObjetivoEntrada'
+        - type: object
+          required: [id, objetivo_base_id, status]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            objetivo_base_id: { $ref: '#/components/schemas/Uuid' }
+            status: { type: string, enum: [em_andamento, alcancado, suspenso, reavaliar] }
+            alcancado_em: { type: [string, 'null'], format: date }
+            estrategias: { type: array, items: { $ref: '#/components/schemas/ItemPlano' } }
+    ItemPlanoEntrada:
+      type: object
+      required: [tipo]
+      properties:
+        tipo: { type: string, enum: [estrategia, adaptacao, frequencia] }
+        descricao: { type: string, description: Estratégia ou adaptação }
+        objetivo_id: { $ref: '#/components/schemas/Uuid' }
+        contexto: { type: string, description: Só para adaptação }
+        profissao: { $ref: '#/components/schemas/Profissao' }
+        profissional_id: { $ref: '#/components/schemas/Uuid' }
+        sessoes_por_semana: { type: number, exclusiveMinimum: 0, maximum: 20, description: Só para frequência }
+        duracao_minutos: { type: integer, minimum: 15, maximum: 240, description: Só para frequência }
+    ItemPlano:
+      allOf:
+        - $ref: '#/components/schemas/ItemPlanoEntrada'
+        - type: object
+          required: [id]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+
+    # ---- Agenda ----
+    AgendamentoEntrada:
+      type: object
+      required: [crianca_id, profissional_id, inicio, fim]
+      properties:
+        crianca_id: { $ref: '#/components/schemas/Uuid' }
+        profissional_id: { $ref: '#/components/schemas/Uuid' }
+        sala_id: { $ref: '#/components/schemas/Uuid' }
+        inicio: { $ref: '#/components/schemas/DataHora' }
+        fim: { $ref: '#/components/schemas/DataHora' }
+    Agendamento:
+      type: object
+      required: [id, crianca, profissional, inicio, fim, status, tem_sessao]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        crianca:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            nome: { type: string }
+        profissional:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            nome: { type: string }
+        sala: { type: [object, 'null'], properties: { id: { type: string, format: uuid }, nome: { type: string } } }
+        serie_id: { type: [string, 'null'], format: uuid }
+        inicio: { $ref: '#/components/schemas/DataHora' }
+        fim: { $ref: '#/components/schemas/DataHora' }
+        status: { $ref: '#/components/schemas/StatusAgendamento' }
+        falta_justificada: { type: [boolean, 'null'] }
+        justificativa: { type: [string, 'null'] }
+        tem_sessao: { type: boolean }
+    AgendamentoPortal:
+      type: object
+      required: [id, inicio, fim, status, profissional_nome, profissao]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        inicio: { $ref: '#/components/schemas/DataHora' }
+        fim: { $ref: '#/components/schemas/DataHora' }
+        status: { $ref: '#/components/schemas/StatusAgendamento' }
+        profissional_nome: { type: string }
+        profissao: { $ref: '#/components/schemas/Profissao' }
+    MudancaStatusAgendamento:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [realizado, falta, cancelado] }
+        falta_justificada: { type: boolean, description: Obrigatório quando status = falta }
+        justificativa: { type: string, description: Obrigatória para cancelamento e falta justificada }
+    SerieAgendamentoEntrada:
+      type: object
+      required: [crianca_id, profissional_id, dias_semana, hora_inicio, duracao_minutos, data_inicio]
+      properties:
+        crianca_id: { $ref: '#/components/schemas/Uuid' }
+        profissional_id: { $ref: '#/components/schemas/Uuid' }
+        sala_id: { $ref: '#/components/schemas/Uuid' }
+        intervalo_semanas: { type: integer, minimum: 1, maximum: 4, default: 1 }
+        dias_semana:
+          type: array
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+          items: { type: integer, minimum: 0, maximum: 6 }
+        hora_inicio: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+        duracao_minutos: { type: integer, minimum: 15, maximum: 240 }
+        data_inicio: { $ref: '#/components/schemas/Data' }
+        data_fim: { $ref: '#/components/schemas/Data' }
+    SerieAgendamentoCriada:
+      type: object
+      required: [id, ocorrencias_criadas, conflitos]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        gerada_ate: { $ref: '#/components/schemas/Data' }
+        ocorrencias_criadas: { type: integer }
+        conflitos:
+          type: array
+          items:
+            type: object
+            required: [inicio, motivo]
+            properties:
+              inicio: { $ref: '#/components/schemas/DataHora' }
+              motivo: { type: string, enum: [profissional_ocupado, sala_ocupada] }
+
+    # ---- Sessões e observações ----
+    Medida:
+      type: object
+      required: [objetivo_id, valor]
+      properties:
+        objetivo_id: { $ref: '#/components/schemas/Uuid' }
+        valor: { type: number, description: Interpretado conforme o tipo_medida do objetivo }
+        acertos: { type: integer, minimum: 0, description: Só para percentual; a API calcula o valor }
+        tentativas: { type: integer, minimum: 1 }
+        observacao: { type: string, maxLength: 500 }
+    SessaoEntrada:
+      type: object
+      required: [agendamento_id, medidas]
+      properties:
+        agendamento_id: { $ref: '#/components/schemas/Uuid' }
+        atividades: { type: array, items: { type: string, maxLength: 200 }, examples: [[Jogo de turnos, Pareamento de figuras]] }
+        medidas: { type: array, items: { $ref: '#/components/schemas/Medida' } }
+        observacoes: { type: string, maxLength: 10000 }
+        finalizar: { type: boolean, default: true, description: Falso salva como rascunho }
+    SessaoAtualizacao:
+      type: object
+      properties:
+        atividades: { type: array, items: { type: string, maxLength: 200 } }
+        medidas: { type: array, items: { $ref: '#/components/schemas/Medida' } }
+        observacoes: { type: string, maxLength: 10000 }
+        motivo_alteracao: { type: string, description: Obrigatório ao alterar sessão finalizada }
+    Sessao:
+      type: object
+      required: [id, agendamento_id, crianca_id, profissional_id, realizada_em, status, medidas]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        agendamento_id: { $ref: '#/components/schemas/Uuid' }
+        crianca_id: { $ref: '#/components/schemas/Uuid' }
+        profissional_id: { $ref: '#/components/schemas/Uuid' }
+        realizada_em: { $ref: '#/components/schemas/DataHora' }
+        atividades: { type: array, items: { type: string } }
+        medidas:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Medida'
+              - type: object
+                properties:
+                  objetivo_descricao: { type: string }
+                  tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
+        observacoes: { type: [string, 'null'] }
+        status: { type: string, enum: [rascunho, finalizada, invalidada] }
+        finalizada_em: { type: [string, 'null'], format: date-time }
+        motivo_invalidacao: { type: [string, 'null'] }
+    MotivoEntrada:
+      type: object
+      required: [motivo]
+      properties:
+        motivo: { type: string, minLength: 5, maxLength: 1000 }
+    ObservacaoEntrada:
+      type: object
+      required: [texto]
+      properties:
+        texto: { type: string, minLength: 2, maxLength: 5000 }
+        data_referencia: { $ref: '#/components/schemas/Data' }
+    Observacao:
+      type: object
+      required: [id, crianca_id, autor, texto, data_referencia, criado_em]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        crianca_id: { $ref: '#/components/schemas/Uuid' }
+        autor:
+          type: object
+          required: [nome, tipo]
+          properties:
+            nome: { type: string }
+            tipo: { type: string, enum: [profissional, responsavel] }
+            profissao: { $ref: '#/components/schemas/Profissao' }
+        texto: { type: string }
+        data_referencia: { $ref: '#/components/schemas/Data' }
+        criado_em: { $ref: '#/components/schemas/DataHora' }
+        invalidada_em: { type: [string, 'null'], format: date-time }
+
+    # ---- Evolução ----
+    PontoSerie:
+      type: object
+      required: [data, valor]
+      properties:
+        data: { $ref: '#/components/schemas/Data' }
+        valor: { type: number }
+        sessao_id: { $ref: '#/components/schemas/Uuid' }
+    Evolucao:
+      type: object
+      required: [periodo, objetivos, habilidades, frequencia, contagem_objetivos]
+      properties:
+        periodo:
+          type: object
+          required: [de, ate]
+          properties:
+            de: { $ref: '#/components/schemas/Data' }
+            ate: { $ref: '#/components/schemas/Data' }
+        objetivos:
+          type: array
+          description: Agrupados por objetivo_base_id, atravessando versões do plano
+          items:
+            type: object
+            required: [objetivo_base_id, descricao, tipo_medida, status, serie]
+            properties:
+              objetivo_base_id: { $ref: '#/components/schemas/Uuid' }
+              descricao: { type: string }
+              area: { type: string }
+              tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
+              escala_min: { type: [integer, 'null'] }
+              escala_max: { type: [integer, 'null'] }
+              meta_valor: { type: [number, 'null'] }
+              status: { type: string, enum: [em_andamento, alcancado, suspenso, reavaliar] }
+              serie: { type: array, items: { $ref: '#/components/schemas/PontoSerie' } }
+              media_periodo: { type: [number, 'null'] }
+              media_comparacao: { type: [number, 'null'] }
+        habilidades:
+          type: array
+          description: Média normalizada (0 a 100) dos objetivos ligados a cada habilidade
+          items:
+            type: object
+            required: [habilidade_id, nome, serie]
+            properties:
+              habilidade_id: { $ref: '#/components/schemas/Uuid' }
+              nome: { type: string }
+              serie: { type: array, items: { $ref: '#/components/schemas/PontoSerie' } }
+        frequencia:
+          type: object
+          required: [previstas, realizadas, faltas, canceladas]
+          properties:
+            previstas: { type: integer }
+            realizadas: { type: integer }
+            faltas: { type: integer }
+            canceladas: { type: integer }
+            taxa_presenca: { type: number }
+        contagem_objetivos:
+          type: object
+          properties:
+            em_andamento: { type: integer }
+            alcancado: { type: integer }
+            suspenso: { type: integer }
+            reavaliar: { type: integer }
+
+    # ---- Família ----
+    AtividadeCasaEntrada:
+      type: object
+      properties:
+        titulo: { type: string, minLength: 2, maxLength: 200 }
+        instrucoes: { type: string, minLength: 2, maxLength: 5000 }
+        frequencia_sugerida: { type: string, examples: [3 vezes por semana, 10 minutos] }
+        objetivo_id: { $ref: '#/components/schemas/Uuid' }
+        material_documento_id: { $ref: '#/components/schemas/Uuid' }
+    AtividadeCasa:
+      allOf:
+        - $ref: '#/components/schemas/AtividadeCasaEntrada'
+        - type: object
+          required: [id, crianca_id, status]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            crianca_id: { $ref: '#/components/schemas/Uuid' }
+            profissional_nome: { type: string }
+            status: { type: string, enum: [rascunho, publicada, encerrada] }
+            publicada_em: { type: [string, 'null'], format: date-time }
+    ComunicadoEntrada:
+      type: object
+      required: [titulo, corpo, alcance]
+      properties:
+        titulo: { type: string, minLength: 2, maxLength: 200 }
+        corpo: { type: string, minLength: 2, maxLength: 10000 }
+        alcance: { type: string, enum: [todos_responsaveis, criancas_selecionadas] }
+        crianca_ids: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
+    Comunicado:
+      allOf:
+        - $ref: '#/components/schemas/ComunicadoEntrada'
+        - type: object
+          required: [id, autor_nome]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            autor_nome: { type: string }
+            publicado_em: { type: [string, 'null'], format: date-time }
+            destinatarios: { type: integer }
+            lidos: { type: integer }
+    ComunicadoRecebido:
+      type: object
+      required: [id, titulo, corpo, publicado_em]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        titulo: { type: string }
+        corpo: { type: string }
+        publicado_em: { $ref: '#/components/schemas/DataHora' }
+        crianca_id: { type: [string, 'null'], format: uuid }
+        lido_em: { type: [string, 'null'], format: date-time }
+    InicioPortal:
+      type: object
+      required: [crianca, novidades]
+      properties:
+        crianca: { $ref: '#/components/schemas/CriancaPortal' }
+        proxima_sessao: { oneOf: [{ $ref: '#/components/schemas/AgendamentoPortal' }, { type: 'null' }] }
+        novidades:
+          type: object
+          properties:
+            relatorios_novos: { type: integer }
+            atividades_novas: { type: integer }
+            comunicados_nao_lidos: { type: integer }
+        consentimentos_pendentes: { type: integer }
+
+    # ---- Relatórios ----
+    RelatorioEntrada:
+      type: object
+      required: [titulo, periodo_inicio, periodo_fim]
+      properties:
+        titulo: { type: string, minLength: 2, maxLength: 200, examples: ['Relatório de evolução, 1º semestre'] }
+        periodo_inicio: { $ref: '#/components/schemas/Data' }
+        periodo_fim: { $ref: '#/components/schemas/Data' }
+        comparacao_inicio: { $ref: '#/components/schemas/Data' }
+        comparacao_fim: { $ref: '#/components/schemas/Data' }
+    ConteudoRelatorio:
+      type: object
+      description: Seções montadas pelo profissional; guardado cifrado e congelado ao finalizar
+      required: [secoes]
+      properties:
+        secoes:
+          type: array
+          items:
+            type: object
+            required: [tipo]
+            properties:
+              tipo: { type: string, enum: [texto, objetivo, frequencia, habilidades] }
+              titulo: { type: string }
+              texto: { type: string }
+              objetivo_base_id: { $ref: '#/components/schemas/Uuid' }
+              incluir_grafico: { type: boolean }
+    RelatorioResumo:
+      type: object
+      required: [id, titulo, periodo_inicio, periodo_fim, status, pdf_disponivel]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        titulo: { type: string }
+        periodo_inicio: { $ref: '#/components/schemas/Data' }
+        periodo_fim: { $ref: '#/components/schemas/Data' }
+        status: { type: string, enum: [rascunho, finalizado, liberado_responsaveis] }
+        autor_nome: { type: string }
+        finalizado_em: { type: [string, 'null'], format: date-time }
+        liberado_em: { type: [string, 'null'], format: date-time }
+        pdf_disponivel: { type: boolean }
+    Relatorio:
+      allOf:
+        - $ref: '#/components/schemas/RelatorioResumo'
+        - type: object
+          required: [crianca_id]
+          properties:
+            crianca_id: { $ref: '#/components/schemas/Uuid' }
+            comparacao_inicio: { type: [string, 'null'], format: date }
+            comparacao_fim: { type: [string, 'null'], format: date }
+            conteudo: { $ref: '#/components/schemas/ConteudoRelatorio' }
+
+    # ---- Documentos ----
+    DocumentoEntrada:
+      type: object
+      required: [categoria, nome_arquivo, mime_tipo, tamanho_bytes, sha256]
+      properties:
+        crianca_id: { $ref: '#/components/schemas/Uuid' }
+        categoria: { $ref: '#/components/schemas/CategoriaDocumento' }
+        nome_arquivo: { type: string, maxLength: 255 }
+        mime_tipo: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        tamanho_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+    Documento:
+      type: object
+      required: [id, categoria, nome_arquivo, mime_tipo, tamanho_bytes, status, criado_em]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        crianca_id: { type: [string, 'null'], format: uuid }
+        categoria: { $ref: '#/components/schemas/CategoriaDocumento' }
+        nome_arquivo: { type: string }
+        mime_tipo: { type: string }
+        tamanho_bytes: { type: integer }
+        status: { type: string, enum: [pendente, disponivel, removido] }
+        criado_em: { $ref: '#/components/schemas/DataHora' }
+
+    # ---- Indicadores ----
+    Indicadores:
+      type: object
+      required: [periodo, sessoes_realizadas, faltas, cancelamentos, ocupacao_agenda, pacientes_ativos, planos_revisao_vencida]
+      properties:
+        periodo:
+          type: object
+          properties:
+            de: { $ref: '#/components/schemas/Data' }
+            ate: { $ref: '#/components/schemas/Data' }
+        sessoes_realizadas: { type: integer }
+        faltas:
+          type: object
+          properties:
+            total: { type: integer }
+            justificadas: { type: integer }
+            taxa: { type: number }
+        cancelamentos: { type: integer }
+        ocupacao_agenda:
+          type: number
+          description: Horas agendadas (agendado + realizado) dividido pelas horas disponíveis dos profissionais
+        pacientes_ativos: { type: integer }
+        planos_revisao_vencida: { type: integer }
+        por_profissional:
+          type: array
+          items:
+            type: object
+            properties:
+              profissional_id: { $ref: '#/components/schemas/Uuid' }
+              nome: { type: string }
+              sessoes_realizadas: { type: integer }
+              faltas: { type: integer }
+              ocupacao: { type: number }
+    MeuDia:
+      type: object
+      required: [atendimentos_hoje, sessoes_pendentes, planos_revisao_vencida]
+      properties:
+        atendimentos_hoje: { type: array, items: { $ref: '#/components/schemas/Agendamento' } }
+        sessoes_pendentes:
+          type: array
+          description: Agendamentos passados sem sessão registrada ou com sessão em rascunho
+          items: { $ref: '#/components/schemas/Agendamento' }
+        planos_revisao_vencida:
+          type: array
+          items:
+            type: object
+            properties:
+              crianca_id: { $ref: '#/components/schemas/Uuid' }
+              crianca_nome: { type: string }
+              plano_id: { $ref: '#/components/schemas/Uuid' }
+              data_proxima_revisao: { $ref: '#/components/schemas/Data' }
+
+    # ---- Auditoria ----
+    EventoAuditoria:
+      type: object
+      required: [id, ocorrido_em, acao, resultado]
+      properties:
+        id: { type: integer }
+        ocorrido_em: { $ref: '#/components/schemas/DataHora' }
+        usuario_id: { type: [string, 'null'], format: uuid }
+        usuario_nome: { type: [string, 'null'] }
+        perfil: { type: [string, 'null'] }
+        acao: { type: string, examples: [sessao.ler] }
+        recurso_tipo: { type: [string, 'null'] }
+        recurso_id: { type: [string, 'null'], format: uuid }
+        crianca_id: { type: [string, 'null'], format: uuid }
+        resultado: { type: string, enum: [sucesso, negado, erro] }
+        ip: { type: [string, 'null'] }
+        request_id: { type: [string, 'null'], format: uuid }
+    Alteracao:
+      type: object
+      required: [operacao, alterado_em, campos]
+      properties:
+        operacao: { type: string, enum: [INSERT, UPDATE, DELETE] }
+        alterado_em: { $ref: '#/components/schemas/DataHora' }
+        alterado_por_nome: { type: [string, 'null'] }
+        campos:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              antes: {}
+              depois: {}
+
+    # ---- LGPD ----
+    SolicitacaoTitularEntrada:
+      type: object
+      required: [crianca_id, tipo]
+      properties:
+        crianca_id: { $ref: '#/components/schemas/Uuid' }
+        tipo:
+          type: string
+          enum: [confirmacao_e_acesso, correcao, portabilidade, informacao_compartilhamento, revogacao_consentimento, eliminacao]
+        descricao: { type: string, maxLength: 5000 }
+    SolicitacaoTitular:
+      allOf:
+        - $ref: '#/components/schemas/SolicitacaoTitularEntrada'
+        - type: object
+          required: [id, status, prazo_resposta, criado_em]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            status: { type: string, enum: [aberta, em_andamento, atendida, negada] }
+            prazo_resposta: { $ref: '#/components/schemas/Data' }
+            resposta: { type: [string, 'null'] }
+            exportacao_disponivel: { type: boolean }
+            criado_em: { $ref: '#/components/schemas/DataHora' }
+            concluida_em: { type: [string, 'null'], format: date-time }
