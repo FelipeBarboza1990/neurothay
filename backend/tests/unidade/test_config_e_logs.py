@@ -23,6 +23,7 @@ def test_config_le_variaveis_neurothay(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setenv("NEUROTHAY_JWT_CHAVE_PRIVADA", gerar_chave_pem())
     monkeypatch.setenv("NEUROTHAY_CHAVE_TOTP", "A" * 43 + "=")
+    monkeypatch.setenv("NEUROTHAY_CHAVE_CAMPOS", "B" * 43 + "=")
     monkeypatch.setenv("NEUROTHAY_REDIS_URL", "redis://redis:6379/0")
     monkeypatch.setenv("NEUROTHAY_SMTP_STARTTLS", "true")
 
@@ -44,7 +45,7 @@ def test_producao_exige_chaves_redis_e_tls(monkeypatch: pytest.MonkeyPatch) -> N
         Config()
 
     mensagem = str(erro.value)
-    for variavel in ("JWT_CHAVE_PRIVADA", "CHAVE_TOTP", "REDIS_URL"):
+    for variavel in ("JWT_CHAVE_PRIVADA", "CHAVE_TOTP", "CHAVE_CAMPOS", "REDIS_URL"):
         assert f"NEUROTHAY_{variavel}" in mensagem
 
 
@@ -52,6 +53,7 @@ def test_email_no_log_so_em_desenvolvimento(monkeypatch: pytest.MonkeyPatch) -> 
     _ambiente_minimo(monkeypatch, "homologacao")
     monkeypatch.setenv("NEUROTHAY_JWT_CHAVE_PRIVADA", gerar_chave_pem())
     monkeypatch.setenv("NEUROTHAY_CHAVE_TOTP", "A" * 43 + "=")
+    monkeypatch.setenv("NEUROTHAY_CHAVE_CAMPOS", "B" * 43 + "=")
     monkeypatch.setenv("NEUROTHAY_REDIS_URL", "redis://redis:6379/0")
     monkeypatch.setenv("NEUROTHAY_SMTP_STARTTLS", "true")
     monkeypatch.setenv("NEUROTHAY_EMAIL_MODO", "log")
