@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agenda · NeuroCare (protótipo)</title>
+  <title>Agenda · NeuroThay (protótipo)</title>
   <link rel="stylesheet" href="assets/estilo.css">
 </head>
 <body data-perfil="gestor" data-ativo="agenda">
@@ -117,7 +117,7 @@
   <script src="assets/app.js"></script>
   <script>
     (function () {
-      const perfil = new URLSearchParams(location.search).get('perfil') || 'gestor';
+      const perfil = NC.perfilAtual();
       const DIAS = [['Segunda', '09/03'], ['Terça', '10/03'], ['Quarta', '11/03'], ['Quinta', '12/03'], ['Sexta', '13/03']];
       const HOJE = 1, AGORA = 10 + 50 / 60;
       const INICIO = 8, FIM = 18, ALTURA = 84;

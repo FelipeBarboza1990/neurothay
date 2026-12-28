@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Entrar · NeuroCare (protótipo)</title>
+  <title>Entrar · NeuroThay (protótipo)</title>
   <link rel="stylesheet" href="assets/estilo.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
   <main id="conteudo" class="pagina-login">
     <section class="login-form" aria-labelledby="titulo-login">
       <div class="caixa-login">
-        <p class="marca" style="padding:0">Neuro<span>Care</span></p>
+        <p class="marca" style="padding:0">Neuro<span>Thay</span></p>
 
         <!-- Passo 1: e-mail e senha -->
         <div id="passo-1" class="pilha-p">
@@ -24,12 +24,16 @@
           <form class="formulario" id="form-senha" novalidate>
             <div class="campo">
               <label for="email">E-mail</label>
-              <input id="email" type="email" autocomplete="username" value="ana.souza@clinicaexemplo.com.br">
+              <input id="email" type="email" autocomplete="username" required>
             </div>
             <div class="campo">
               <label for="senha">Senha</label>
-              <input id="senha" type="password" autocomplete="current-password" value="senhaficticia">
+              <input id="senha" type="password" autocomplete="current-password" required>
               <a href="#" data-fora class="pequeno">Esqueci minha senha</a>
+            </div>
+            <div class="aviso aviso--atencao" id="erro-senha" role="alert" hidden>
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-alerta"></use></svg>
+              <p>E-mail ou senha incorretos. Confira os dados de acesso que você recebeu.</p>
             </div>
             <button class="botao botao--primario botao--bloco" type="submit">Continuar</button>
           </form>
@@ -42,11 +46,15 @@
             <li aria-current="step"><span class="avatar" style="width:1.6rem;height:1.6rem;font-size:.8rem">2</span>Código de verificação</li>
           </ol>
           <h1 id="titulo-2fa" tabindex="-1">Código de verificação</h1>
-          <p class="suave">Abra o aplicativo autenticador do seu celular e digite o código de 6 dígitos da conta NeuroCare.</p>
+          <p class="suave">Abra o aplicativo autenticador do seu celular e digite o código de 6 dígitos da conta NeuroThay.</p>
           <form class="formulario" id="form-codigo">
             <div class="campo">
               <label for="codigo">Código de 6 dígitos</label>
-              <input id="codigo" class="codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="482913">
+              <input id="codigo" class="codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+            </div>
+            <div class="aviso aviso--atencao" id="erro-codigo" role="alert" hidden>
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-alerta"></use></svg>
+              <p>Código incorreto. Digite os 6 dígitos do aplicativo autenticador.</p>
             </div>
             <div class="aviso aviso--neutro">
               <svg class="i" aria-hidden="true" focusable="false"><use href="#i-escudo"></use></svg>
@@ -63,48 +71,51 @@
 
     <section class="login-lado" aria-labelledby="titulo-demo">
       <div>
-        <h2 id="titulo-demo">Navegação do protótipo</h2>
-        <p class="suave">Protótipo visual estático com dados fictícios. Escolha um perfil para ver a tela inicial dele.</p>
+        <h2 id="titulo-demo">Ambiente de demonstração</h2>
+        <p class="suave">Protótipo navegável com dados fictícios. Entre com o e-mail e a senha de demonstração que você recebeu. Cada perfil vê só o que lhe cabe:</p>
       </div>
-      <ul class="perfis-demo">
-        <li><a href="dashboard.html">
-          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-grafico"></use></svg>
-          <b>Gestor da clínica</b><span>Dashboard da clínica</span>
-          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
-        <li><a href="agenda.html?perfil=recepcao">
-          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-agenda"></use></svg>
-          <b>Recepção</b><span>Agenda da clínica</span>
-          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
-        <li><a href="meu-dia.html">
-          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-inicio"></use></svg>
-          <b>Profissional</b><span>Meu dia, perfil da criança, registrar sessão</span>
-          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
-        <li><a href="portal/inicio.html">
-          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-casa"></use></svg>
-          <b>Responsável</b><span>Portal dos pais (melhor em tela de celular)</span>
-          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+      <ul class="pilha-p">
+        <li><b>Gestor da clínica:</b> dashboard com indicadores e agenda da clínica.</li>
+        <li><b>Recepção:</b> agenda, agendamentos e faltas, sem conteúdo clínico.</li>
+        <li><b>Profissional:</b> meu dia, perfil da criança, plano, evolução e registro de sessão.</li>
+        <li><b>Responsável:</b> portal dos pais, melhor em tela de celular.</li>
       </ul>
     </section>
   </main>
 
   <script src="assets/app.js"></script>
   <script>
+    const passo1 = document.getElementById('passo-1');
+    const passo2 = document.getElementById('passo-2');
+    const erroSenha = document.getElementById('erro-senha');
+    const erroCodigo = document.getElementById('erro-codigo');
+    let perfilPendente = null;
+
     document.getElementById('form-senha').addEventListener('submit', e => {
       e.preventDefault();
-      document.getElementById('passo-1').hidden = true;
-      document.getElementById('passo-2').hidden = false;
+      const perfil = NC.verificarCredenciais(document.getElementById('email').value, document.getElementById('senha').value);
+      erroSenha.hidden = Boolean(perfil);
+      if (!perfil) { document.getElementById('senha').select(); return; }
+      // A verificação em duas etapas é obrigatória para a equipe e opcional para responsáveis.
+      if (perfil === 'responsavel') { NC.iniciarSessao(perfil); return; }
+      perfilPendente = perfil;
+      passo1.hidden = true;
+      passo2.hidden = false;
       document.getElementById('titulo-2fa').focus();
     });
-    document.getElementById('form-codigo').addEventListener('submit', e => { e.preventDefault(); location.href = 'meu-dia.html'; });
+    document.getElementById('form-codigo').addEventListener('submit', e => {
+      e.preventDefault();
+      const ok = perfilPendente && NC.codigoValido(document.getElementById('codigo').value);
+      erroCodigo.hidden = Boolean(ok);
+      if (ok) NC.iniciarSessao(perfilPendente);
+    });
     document.getElementById('voltar').addEventListener('click', () => {
-      document.getElementById('passo-2').hidden = true;
-      document.getElementById('passo-1').hidden = false;
+      perfilPendente = null;
+      erroCodigo.hidden = true;
+      passo2.hidden = true;
+      passo1.hidden = false;
       document.getElementById('email').focus();
     });
-    if (location.hash === '#codigo') {
-      document.getElementById('passo-1').hidden = true;
-      document.getElementById('passo-2').hidden = false;
-    }
   </script>
 </body>
 </html>

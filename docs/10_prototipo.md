@@ -6,18 +6,33 @@ Todos os dados são **fictícios** (Lucas F., Mariana F., Clínica Exemplo, regi
 
 ## Como abrir
 
-1. Abra `prototipo/index.html` no navegador, com duplo clique no arquivo. Não precisa de servidor, internet, instalação ou build.
-2. Na tela de login, escolha um perfil em **Navegação do protótipo**, ou clique em **Continuar** e depois em **Entrar** para seguir o fluxo da profissional.
-3. Para ver o portal dos pais como no celular, abra `prototipo/portal/inicio.html` e use o modo de dispositivo das ferramentas do navegador (F12, largura de 390 px).
+- **Online:** a demonstração está publicada no GitHub Pages: https://felipebarboza1990.github.io/neurothay/
+- **No computador:** abra `prototipo/index.html` no navegador. Não precisa de servidor, internet, instalação nem build.
 
-Endereços úteis:
+### Login de demonstração
+
+O login é simulado no próprio navegador, sem servidor. Ele mostra o fluxo de acesso e as permissões por perfil, mas **não é um mecanismo de segurança**: as contas e a senha de demonstração estão no código (`assets/app.js`), e os dados são todos fictícios. No produto, a autenticação fica na API (ver `09_seguranca_lgpd.md`).
+
+| Perfil | E-mail | Depois do login |
+|---|---|---|
+| Gestor da clínica | `gestor@demo.neurothay.com.br` | Código de 6 dígitos (2FA), depois o dashboard |
+| Recepção | `recepcao@demo.neurothay.com.br` | Código de 6 dígitos, depois a agenda |
+| Profissional | `profissional@demo.neurothay.com.br` | Código de 6 dígitos, depois "Meu dia" |
+| Responsável | `familia@demo.neurothay.com.br` | Direto para o portal: o 2FA é opcional para responsáveis |
+
+**Senha e código de verificação:** fornecidos junto com o link da demonstração.
+
+**Regras do login:**
+- **Duração:** a sessão vale por 8 horas neste navegador. **Sair** encerra a sessão.
+- **Páginas de outro perfil:** abrir uma delas leva de volta à tela inicial do perfil logado. Por exemplo, a recepção não abre o perfil clínico da criança, e a equipe não abre o portal dos pais.
+- **Portal no celular:** para ver o portal dos pais como num celular, entre como responsável e use o modo de dispositivo do navegador (F12, largura de 390 px).
+
+Endereços úteis (com o perfil correspondente logado):
 
 | Endereço | O que abre |
 |---|---|
-| `crianca.html#visao-geral`, `#plano`, `#evolucao`, `#sessoes`, `#relatorios`, `#familia`, `#equipe` | Cada aba do perfil da criança |
-| `agenda.html?perfil=gestor`, `?perfil=recepcao`, `?perfil=profissional` | A agenda com o menu de cada perfil. A da profissional é só leitura |
-| `agenda.html?perfil=recepcao#novo-agendamento` | A agenda já com o diálogo de novo agendamento aberto |
-| `index.html#codigo` | O passo do código de verificação (2FA) |
+| `crianca.html#visao-geral`, `#plano`, `#evolucao`, `#sessoes`, `#relatorios`, `#familia`, `#equipe` | Cada aba do perfil da criança (profissional) |
+| `agenda.html#novo-agendamento` | A agenda já com o diálogo de novo agendamento aberto (gestor ou recepção). A agenda da profissional é só leitura |
 
 ### Arquivos
 

@@ -1,12 +1,12 @@
-# NeuroCare
+# NeuroThay
 
-> Nome provisório do projeto. Há risco de conflito de marca, analisado em [`docs/01_viabilidade_mercado.md`](docs/01_viabilidade_mercado.md#6-nome-verificação-de-neurocare).
+> O nome NeuroThay substituiu o provisório "NeuroCare", que tinha conflito de marca ([análise](docs/01_viabilidade_mercado.md#6-nome-verificação-de-neurocare)). Antes de registrar a marca, ainda falta a busca de anterioridade no INPI.
 
 Plataforma SaaS para clínicas multidisciplinares que atendem crianças atípicas e neurodivergentes. Cada criança tem um perfil, um plano terapêutico e um acompanhamento próprios, compartilhados entre os profissionais da equipe e com a família.
 
 O projeto nasce da experiência do idealizador como pai de uma criança autista. Cada criança tem necessidades, habilidades e ritmo de desenvolvimento diferentes, e o software precisa tratar cada uma assim.
 
-![Protótipo do NeuroCare: dashboard da clínica, evolução da criança e portal dos pais](docs/img/capa_linkedin.png)
+![Protótipo do NeuroThay: dashboard da clínica, evolução da criança e portal dos pais](docs/img/capa_linkedin.png)
 
 **Status:** fase 0, planejamento concluído. Ainda não há código de produção; o próximo passo é a fundação do monorepo ([plano](docs/11_plano_desenvolvimento.md)). Todas as imagens e exemplos usam **dados fictícios**.
 
@@ -61,15 +61,25 @@ Detalhes e alternativas avaliadas: [`docs/05_arquitetura.md`](docs/05_arquitetur
 ### Como reproduzir
 
 ```bash
-createdb neurocare
-psql -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/schema.sql
-psql -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/teste_rls.sql   # roda em transação e desfaz tudo no final
+createdb neurothay
+psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/schema.sql
+psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/teste_rls.sql   # roda em transação e desfaz tudo no final
 uvx openapi-spec-validator docs/api/openapi.yaml
 ```
 
 ## Protótipo navegável
 
-O protótipo é feito só com HTML e CSS e não precisa de instalação: abra `prototipo/index.html` no navegador. Ele tem login com 2FA, dashboard da clínica, "Meu dia" do terapeuta, perfil da criança com abas, painel de evolução, registro de sessão, agenda, relatórios e o portal dos pais, pensado para celular. Mais detalhes em [`docs/10_prototipo.md`](docs/10_prototipo.md).
+**Demonstração online:** https://felipebarboza1990.github.io/neurothay/ (o acesso de demonstração é fornecido sob solicitação).
+
+O protótipo é feito só com HTML, CSS e um pouco de JavaScript, sem instalação; localmente, basta abrir `prototipo/index.html`. Ele tem:
+- login com 2FA e um perfil para cada tipo de usuário: gestor, recepção, profissional e responsável;
+- dashboard da clínica;
+- "Meu dia" do terapeuta;
+- perfil da criança com abas e painel de evolução;
+- registro de sessão, agenda e relatórios;
+- o portal dos pais, pensado para celular.
+
+O login da demonstração é simulado no navegador e não substitui a autenticação real da API. Mais detalhes em [`docs/10_prototipo.md`](docs/10_prototipo.md).
 
 ## Estrutura do repositório
 

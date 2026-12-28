@@ -1,4 +1,4 @@
-/* NeuroCare: protótipo visual estático.
+/* NeuroThay: protótipo visual estático.
    JavaScript mínimo e sem dependências: ícones, menu por perfil, abas, diálogos, avisos e gráficos em SVG.
    Nada é enviado a servidor algum; todos os dados são fictícios. */
 (function () {
@@ -80,7 +80,78 @@
     }
   };
 
+  // ---------- Acesso de demonstração ----------
+  // Login simulado no navegador, sem servidor: serve só para a demonstração com dados fictícios.
+  // NÃO é um mecanismo de segurança; no produto real a autenticação fica na API (ver docs/09_seguranca_lgpd.md).
+  const DEMO_SENHA = 'NeuroThay2026';
+  const DEMO_CODIGO_2FA = '123456';
+  const CONTAS_DEMO = {
+    'gestor@demo.neurothay.com.br': 'gestor',
+    'recepcao@demo.neurothay.com.br': 'recepcao',
+    'profissional@demo.neurothay.com.br': 'profissional',
+    'familia@demo.neurothay.com.br': 'responsavel'
+  };
+  const CHAVE_SESSAO = 'neurothay_demo_sessao';
+  const HORAS_SESSAO = 8;
+  const INICIO_POR_PERFIL = {
+    gestor: 'dashboard.html',
+    recepcao: 'agenda.html?perfil=recepcao',
+    profissional: 'meu-dia.html',
+    responsavel: 'portal/inicio.html'
+  };
+  // Páginas da equipe e perfis que podem abri-las; o portal é exclusivo do responsável.
+  const PAGINAS_EQUIPE = {
+    'dashboard.html': ['gestor'],
+    'agenda.html': ['gestor', 'recepcao', 'profissional'],
+    'meu-dia.html': ['profissional'],
+    'crianca.html': ['profissional'],
+    'registrar-sessao.html': ['profissional']
+  };
+
+  const noPortal = document.body.classList.contains('portal');
+  const raiz = noPortal ? '../' : '';
+
+  function sessaoAtual() {
+    try {
+      const s = JSON.parse(localStorage.getItem(CHAVE_SESSAO) || 'null');
+      return s && s.ate > Date.now() && INICIO_POR_PERFIL[s.perfil] ? s : null;
+    } catch (e) { return null; }
+  }
+
+  function verificarCredenciais(email, senha) {
+    const perfil = CONTAS_DEMO[String(email).trim().toLowerCase()];
+    return perfil && senha === DEMO_SENHA ? perfil : null;
+  }
+
+  function iniciarSessao(perfil) {
+    localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ perfil, ate: Date.now() + HORAS_SESSAO * 3600e3 }));
+    location.replace(raiz + INICIO_POR_PERFIL[perfil]);
+  }
+
+  function encerrarSessao() { localStorage.removeItem(CHAVE_SESSAO); }
+
+  function protegerPagina() {
+    const sessao = sessaoAtual();
+    const ehLogin = Boolean(document.getElementById('form-senha'));
+    if (ehLogin) {
+      if (sessao) location.replace(INICIO_POR_PERFIL[sessao.perfil]);
+      return true;
+    }
+    if (!sessao) { location.replace(raiz + 'index.html'); return false; }
+    const pagina = location.pathname.split('/').pop() || 'index.html';
+    const permitido = noPortal ? sessao.perfil === 'responsavel' : (PAGINAS_EQUIPE[pagina] || []).includes(sessao.perfil);
+    if (!permitido) { location.replace(raiz + INICIO_POR_PERFIL[sessao.perfil]); return false; }
+    // "Sair" encerra a sessão de demonstração antes de voltar ao login.
+    document.addEventListener('click', e => {
+      const link = e.target.closest('a');
+      if (link && link.textContent.trim() === 'Sair') encerrarSessao();
+    });
+    return true;
+  }
+
   function perfilAtual() {
+    const sessao = sessaoAtual();
+    if (sessao && PERFIS[sessao.perfil]) return sessao.perfil;
     const doEndereco = new URLSearchParams(location.search).get('perfil');
     return PERFIS[doEndereco] ? doEndereco : (document.body.dataset.perfil || 'gestor');
   }
@@ -99,7 +170,7 @@
     const perfil = PERFIS[chave];
     const ativo = document.body.dataset.ativo;
     lateral.innerHTML =
-      '<a class="marca" href="index.html">Neuro<span>Care</span></a>' +
+      '<a class="marca" href="index.html">Neuro<span>Thay</span></a>' +
       '<p class="clinica">Clínica Exemplo</p>' +
       '<nav aria-label="Menu principal"><ul class="menu">' +
       perfil.itens.map(item => '<li>' + linkMenu(item, ativo) + '</li>').join('') +
@@ -110,7 +181,7 @@
 
     const topo = document.getElementById('topo-movel');
     if (topo) {
-      topo.innerHTML = '<a class="marca" href="index.html">Neuro<span>Care</span></a>' +
+      topo.innerHTML = '<a class="marca" href="index.html">Neuro<span>Thay</span></a>' +
         '<span class="avatar" title="' + perfil.nome + '"><span aria-hidden="true">' + perfil.iniciais + '</span><span class="so-leitor">' + perfil.nome + '</span></span>';
     }
 
@@ -347,12 +418,18 @@
   window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => renderizarGraficos(), 120); });
 
   // ---------- Início ----------
+  // Sem sessão válida, a página fica oculta enquanto o navegador redireciona.
+  if (!protegerPagina()) document.documentElement.style.visibility = 'hidden';
   injetarIcones();
   montarCasca();
   montarPortal();
   iniciarAvisos();
 
-  window.NC = { icone, grafico, renderizarGraficos, avisar, fmt };
+  window.NC = {
+    icone, grafico, renderizarGraficos, avisar, fmt, perfilAtual,
+    verificarCredenciais, iniciarSessao, perfilDaConta: email => CONTAS_DEMO[String(email).trim().toLowerCase()],
+    codigoValido: codigo => String(codigo).trim() === DEMO_CODIGO_2FA
+  };
 
   document.addEventListener('DOMContentLoaded', () => {
     iniciarAbas();
