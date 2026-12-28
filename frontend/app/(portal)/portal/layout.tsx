@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 import { CascaPortal } from "@/components/casca/casca-portal";
+import { GuardaRota } from "@/components/casca/guarda-rota";
 
 /* Manifesto mínimo do PWA. O service worker (só arquivos estáticos, nenhum dado
    clínico em cache) chega com o portal, na etapa 7. */
@@ -15,5 +16,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#2b6776" };
 
 export default function LayoutPortal({ children }: LayoutProps<"/portal">) {
-  return <CascaPortal>{children}</CascaPortal>;
+  return (
+    <GuardaRota>
+      <CascaPortal>{children}</CascaPortal>
+    </GuardaRota>
+  );
 }

@@ -66,9 +66,12 @@ sequenceDiagram
     A-->>U: 200 novo access token + novo cookie (o anterior deixa de valer)
 ```
 
-- Se o usuário tem um único vínculo, o login já devolve `etapa: concluido` com o token daquele contexto.
-- Mensagem de erro idêntica para e-mail inexistente e senha errada; tempo de resposta equivalente (o hash é calculado mesmo sem usuário).
-- Bloqueio progressivo: depois de 5 falhas, espera crescente por conta; o limite por IP fica na tabela 7.10.
+- Se o usuário tem um único vínculo, o login já devolve `etapa: concluido` com o token daquele contexto. Com vários, `etapa: escolher_contexto` traz `contextos` e um access token **sem clínica**, que só serve para `GET /me` e `POST /auth/contexto` (rotas de clínica respondem 403 `sem_permissao`).
+- Primeiro acesso da equipe: `etapa: configurar_segundo_fator` traz um token de configuração (claim `cfg`) aceito só por `/auth/2fa/configurar` e `/auth/2fa/ativar`; nas demais rotas, 401 `segundo_fator_necessario`. O `ativar` devolve os códigos de recuperação e, em `sessao`, o resultado do login (com o cookie de refresh).
+- Cookie de refresh: `nc_refresh`, `HttpOnly; SameSite=Strict; Path=/v1/auth; Max-Age=604800`, com `Secure` fora do ambiente local. É definido quando nenhum fator está pendente (login, `2fa/verificar`, `2fa/ativar` do primeiro acesso, `contexto`, `refresh`, aceite de convite) e apagado no `logout`. O refresh mantém o contexto escolhido.
+- O operador da plataforma entra com 2FA e recebe token `perfil=operador`, sem clínica.
+- Mensagem de erro idêntica para e-mail inexistente, senha errada e conta bloqueada ou inativa (401 `nao_autenticado`); tempo de resposta equivalente (o hash é calculado mesmo sem usuário).
+- Bloqueio progressivo: depois de 5 falhas (senha ou código TOTP), espera crescente por conta (1, 2, 4... até 60 minutos), com a mesma resposta 401; o limite por IP fica na tabela 7.10 (429).
 - Detalhes de tokens, cookies e 2FA: `05_arquitetura.md`, seção 5.8.
 
 ## 7.4 Paginação
@@ -233,6 +236,8 @@ Contadores no Redis (janela deslizante), por chave indicada:
 
 As respostas trazem `RateLimit-Policy` e `RateLimit` (rascunho IETF *RateLimit header fields for HTTP*); ao exceder, 429 com `Retry-After`. O WAF na frente da API tem um limite grosso por IP, para conter abuso antes de chegar à aplicação.
 
+**Implementado na etapa 3:** as linhas de autenticação da tabela (login, 2FA, senha e convites), com 429 `limite_excedido` e `Retry-After`; os cabeçalhos `RateLimit-*` e os limites por usuário da API autenticada, do portal, de documentos e de exportações entram com as etapas desses recursos. No 2FA, a sexta tentativa do mesmo desafio responde 401 (novo login), não 429. Os contadores ficam no Redis e **falham abertos**: sem Redis, a requisição segue (com aviso no log), e o bloqueio por conta, que fica no banco, continua valendo (`05_arquitetura.md`, seção 5.8).
+
 ## 7.11 Matriz de permissões
 
 Legenda: **Sim** = permitido; **Equipe** = só crianças em que o profissional tem vínculo ativo em `equipe_crianca`; **Própria** = só os próprios registros (a própria agenda, as próprias observações, as crianças vinculadas ao responsável com `pode_acessar_portal`); **Autor** = só quem criou o registro; **—** = negado.
@@ -299,7 +304,7 @@ Toda operação com `x-auditoria` grava um evento em `auditoria` (seção 6.7.2)
 
 | Grupo | Eventos | Leitura? |
 |---|---|---|
-| Autenticação | `auth.login` (sucesso e falha), `auth.segundo_fator`, `auth.2fa.configurar`, `auth.2fa.ativar`, `auth.contexto`, `auth.refresh` (inclusive reuso detectado), `auth.logout`, `auth.senha.solicitar`, `auth.senha.redefinir`, `auth.convite.aceitar` | — |
+| Autenticação | `auth.login` (sucesso e falha), `auth.segundo_fator`, `auth.segundo_fator.configurar`, `auth.segundo_fator.ativar` (o `CHECK` de `auditoria.acao` só aceita letras e `_`, por isso não `auth.2fa.*`), `auth.contexto`, `auth.refresh` (inclusive reuso detectado), `auth.logout`, `auth.senha.solicitar`, `auth.senha.redefinir`, `auth.convite.aceitar` | — |
 | Plataforma | `plataforma.clinica.criar`, `plataforma.clinica.status` | — |
 | Clínica e equipe | `clinica.atualizar`, `sala.*`, `area.*`, `habilidade.*`, `termo.publicar`, `convite.criar`, `convite.revogar`, `vinculo.alterar`, `profissional.*`, `disponibilidade.*`, `usuario.atualizar` | — |
 | Cadastro | `crianca.criar`, `crianca.ler`, `crianca.atualizar`, `responsavel.*`, `crianca.responsavel.*`, `equipe.incluir`, `equipe.encerrar`, `consentimento.registrar`, `consentimento.revogar` | `crianca.ler` |

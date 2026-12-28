@@ -1,68 +1,25 @@
 import type { Metadata } from "next";
-import { connection } from "next/server";
-import { Suspense } from "react";
 
-import { PainelStatus } from "@/components/fundacao/painel-status";
 import { Aviso } from "@/components/ui/aviso";
-import { Cartao, TituloCartao } from "@/components/ui/cartao";
-import { consultarProntidao } from "@/lib/saude";
 
-export const metadata: Metadata = { title: "Fundação" };
+export const metadata: Metadata = { title: "Dashboard" };
 
-/** Consulta a API a cada requisição (nunca no build). */
-async function StatusApi() {
-  await connection();
-  const resultado = await consultarProntidao(
-    process.env.NEUROTHAY_API_URL ?? "http://localhost:8000",
-  );
-  return <PainelStatus resultado={resultado} />;
-}
-
-const PROXIMAS_ETAPAS = [
-  {
-    etapa: 2,
-    nome: "Banco de dados",
-    entrega: "migrações, isolamento entre clínicas e dados fictícios",
-  },
-  { etapa: 3, nome: "Identidade e acesso", entrega: "login, verificação em duas etapas e perfis" },
-  { etapa: 4, nome: "Cadastro da criança", entrega: "perfil, responsáveis e consentimento" },
-];
-
-export default function PaginaFundacao() {
+/** Página inicial do gestor. Indicadores e agenda da clínica chegam na etapa 5. */
+export default function PaginaDashboard() {
   return (
     <div className="grid gap-6">
       <div>
-        <h1>Fundação</h1>
+        <h1>Dashboard</h1>
         <p className="mt-1 text-texto-suave">
-          Estado dos serviços que sustentam o NeuroThay nesta primeira etapa.
+          Indicadores da clínica: atendimentos, faltas, ocupação da agenda e pendências.
         </p>
       </div>
-      <Suspense
-        fallback={
-          <Cartao>
-            <Aviso variante="neutro" icone="relogio" role="status">
-              <p>Verificando a API e o banco de dados…</p>
-            </Aviso>
-          </Cartao>
-        }
-      >
-        <StatusApi />
-      </Suspense>
-      <Cartao variante="plano" asChild>
-        <section aria-labelledby="titulo-proximas">
-          <TituloCartao id="titulo-proximas">Próximas etapas</TituloCartao>
-          <ol className="grid list-none gap-3 p-0">
-            {PROXIMAS_ETAPAS.map(({ etapa, nome, entrega }) => (
-              <li key={etapa}>
-                <span className="font-forte">
-                  Etapa {etapa}: {nome}
-                </span>
-                <span className="text-texto-suave"> · {entrega}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </Cartao>
+      <Aviso variante="neutro" titulo="Em construção">
+        <p>
+          Os indicadores chegam na etapa 5, com a agenda. Por enquanto, a gestão da equipe já está
+          disponível em Equipe.
+        </p>
+      </Aviso>
     </div>
   );
 }

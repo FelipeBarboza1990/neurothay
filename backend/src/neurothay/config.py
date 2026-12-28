@@ -1,13 +1,15 @@
 """Configuração da aplicação, lida de variáveis de ambiente com o prefixo ``NEUROTHAY_``."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from fastapi import Request
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Ambiente = Literal["local", "teste", "homologacao", "producao"]
 NivelLog = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+
+AMBIENTES_DESENVOLVIMENTO: frozenset[str] = frozenset({"local", "teste"})
 
 
 class Config(BaseSettings):
@@ -16,14 +18,46 @@ class Config(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="NEUROTHAY_", frozen=True, extra="ignore")
 
     ambiente: Ambiente = "local"
-    # URL do SQLAlchemy do login da API (membro de neurothay_app, nunca o dono do esquema), ex.:
-    # postgresql+psycopg://neurothay_api:senha@host:5432/neurothay.
+    # URLs do SQLAlchemy, um login por papel do banco (docs/06_banco_de_dados.md, seção 6.3):
+    # banco_url             login membro de neurothay_app (dados de clínica, sob RLS);
+    # banco_url_auth        login membro de neurothay_auth (login, refresh, senha, convites);
+    # banco_url_plataforma  login membro de neurothay_plataforma (painel do operador).
     banco_url: SecretStr
+    banco_url_auth: SecretStr
+    banco_url_plataforma: SecretStr
     # Limite, em segundos, para conectar e responder à checagem de prontidão.
     banco_timeout: float = Field(default=3.0, gt=0, le=30)
     # Origens aceitas pelo CORS, separadas por vírgula.
     cors_origens: Annotated[tuple[str, ...], NoDecode] = ("http://localhost:3000",)
     nivel_log: NivelLog = "INFO"
+    # Endereço do frontend, usado nos links dos e-mails (convite, redefinição de senha).
+    frontend_url: str = "http://localhost:3000"
+
+    # Chave Ed25519 (PEM PKCS#8) que assina os access tokens. Sem ela, só em local/teste a
+    # API gera uma chave efêmera (tokens deixam de valer a cada reinício).
+    jwt_chave_privada: SecretStr | None = None
+    # Chave AES-256 (32 bytes em base64) que cifra os segredos TOTP e protege os códigos de
+    # recuperação. Sem ela, só em local/teste vale uma chave fixa de desenvolvimento.
+    chave_totp: SecretStr | None = None
+
+    # Argon2id (docs/05_arquitetura.md, seção 5.8): m=64 MiB, t=3, p=1.
+    argon2_memoria_kib: int = Field(default=65536, ge=8192)
+    argon2_iteracoes: int = Field(default=3, ge=1)
+    # Consulta k-anônima à API Pwned Passwords ao definir senha (falha de rede não bloqueia).
+    verificar_senhas_vazadas: bool = True
+
+    # Redis dos limites de requisição; sem ele (só local/teste), contadores em memória.
+    redis_url: SecretStr | None = None
+
+    # SMTP (Mailpit no ambiente local; SES por SMTP em homologação e produção).
+    smtp_host: str = "localhost"
+    smtp_porta: int = 1025
+    smtp_usuario: str | None = None
+    smtp_senha: SecretStr | None = None
+    smtp_starttls: bool = False
+    # "log" (só local/teste): o worker escreve o e-mail (com o link) no log em vez de enviar.
+    email_modo: Literal["smtp", "log"] = "smtp"
+    email_remetente: str = "NeuroThay <nao-responda@neurothay.example>"
 
     @field_validator("cors_origens", mode="before")
     @classmethod
@@ -32,10 +66,40 @@ class Config(BaseSettings):
             return tuple(origem.strip() for origem in valor.split(",") if origem.strip())
         return valor
 
+    @model_validator(mode="after")
+    def _exigir_segredos_fora_do_desenvolvimento(self) -> Self:
+        if self.desenvolvimento:
+            return self
+        faltando = [
+            nome
+            for nome, valor in (
+                ("NEUROTHAY_JWT_CHAVE_PRIVADA", self.jwt_chave_privada),
+                ("NEUROTHAY_CHAVE_TOTP", self.chave_totp),
+                ("NEUROTHAY_REDIS_URL", self.redis_url),
+            )
+            if valor is None
+        ]
+        if faltando:
+            raise ValueError(f"obrigatório em {self.ambiente}: {', '.join(faltando)}")
+        if self.email_modo != "smtp":
+            raise ValueError(f"NEUROTHAY_EMAIL_MODO=log não é permitido em {self.ambiente}")
+        if not self.smtp_starttls:
+            raise ValueError(f"NEUROTHAY_SMTP_STARTTLS precisa ser verdadeiro em {self.ambiente}")
+        return self
+
+    @property
+    def desenvolvimento(self) -> bool:
+        return self.ambiente in AMBIENTES_DESENVOLVIMENTO
+
     @property
     def documentacao_publica(self) -> bool:
         """OpenAPI e Swagger UI ficam fora do ar em produção."""
         return self.ambiente != "producao"
+
+    @property
+    def cookie_seguro(self) -> bool:
+        """``Secure`` no cookie de refresh, exceto no HTTP local (localhost:3000 -> :8000)."""
+        return not self.desenvolvimento
 
 
 def obter_config(request: Request) -> Config:

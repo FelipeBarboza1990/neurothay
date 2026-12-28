@@ -23,6 +23,7 @@ from neurothay.modulos.identidade.modelos import (
     SessaoAutenticacao,
     TokenRedefinicaoSenha,
     Usuario,
+    Vinculo,
 )
 from neurothay.nucleo.banco import sessao_clinica
 from neurothay.seeds.carga import id_seed
@@ -166,11 +167,24 @@ async def test_clinicas_so_a_propria(engine_app: AsyncEngine) -> None:
         assert await conexao.scalar(select(func.count()).select_from(Clinica)) == 0
 
 
-async def test_usuarios_so_os_com_vinculo_na_clinica(engine_app: AsyncEngine) -> None:
-    esperados = {id_seed("alfa", "usuario", u) for u in ("renata", "ana", "bruno", "carla")}
-    esperados |= {id_seed("alfa", "usuario", u) for u in ("fabio", "mariana")}
+async def test_usuarios_so_os_com_vinculo_na_clinica(
+    engine_app: AsyncEngine, engine_dono: AsyncEngine
+) -> None:
+    # Outros testes criam usuários com vínculo na clínica A: a referência vem do banco
+    # (superusuário), e os usuários dos seeds de cada clínica são conferidos à parte.
+    async with engine_dono.connect() as conexao:
+        com_vinculo_em_a = set(
+            await conexao.scalars(
+                select(Vinculo.usuario_id).where(Vinculo.clinica_id == A).distinct()
+            )
+        )
     async with sessao_clinica(engine_app, A) as sessao:
-        assert set((await sessao.scalars(select(Usuario.id))).all()) == esperados
+        visiveis = set((await sessao.scalars(select(Usuario.id))).all())
+    assert visiveis == com_vinculo_em_a
+    assert {
+        id_seed("alfa", "usuario", u) for u in ("renata", "lia", "fabio", "mariana")
+    } <= visiveis
+    assert id_seed("beta", "usuario", "julia") not in visiveis
     async with engine_app.connect() as conexao:
         assert await conexao.scalar(select(func.count()).select_from(Usuario)) == 0
 

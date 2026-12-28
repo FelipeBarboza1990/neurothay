@@ -80,6 +80,9 @@ class Problema(BaseModel):
     erros: list[ErroCampo] | SkipJsonSchema[None] = None
 
 
+Respostas = dict[int | str, dict[str, Any]]
+
+
 def documentar_problema(descricao: str) -> dict[str, Any]:
     """Entrada para ``responses=`` de uma rota: erro em problem+json com o esquema Problema."""
     esquema = {"$ref": f"{_PREFIXO_ESQUEMAS}Problema"}
@@ -108,13 +111,24 @@ class ErroAplicacao(Exception):
         codigo: str | None = None,
         titulo: str | None = None,
         detalhe: str | None = None,
+        erros: list[ErroCampo] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
     ) -> None:
         padrao = _padrao(status)
         self.status = status
         self.codigo = codigo or padrao.codigo
         self.titulo = titulo or padrao.titulo
         self.detalhe = detalhe or padrao.detalhe
+        self.erros = erros
+        self.cabecalhos = cabecalhos
         super().__init__(self.detalhe)
+
+
+def erro_campo(campo: str, mensagem: str) -> ErroAplicacao:
+    """422 ``validacao`` com um único campo em ``erros`` (regras que o Pydantic não cobre)."""
+    return ErroAplicacao(
+        422, detalhe="1 campo com problema", erros=[ErroCampo(campo=campo, mensagem=mensagem)]
+    )
 
 
 def _padrao(status: int) -> _Padrao:
@@ -178,6 +192,8 @@ async def _tratar_erro_aplicacao(request: Request, exc: Exception) -> JSONRespon
         request_id=_request_id(request),
         codigo=exc.codigo,
         titulo=exc.titulo,
+        erros=exc.erros,
+        cabecalhos=exc.cabecalhos,
         detalhe=exc.detalhe,
     )
 

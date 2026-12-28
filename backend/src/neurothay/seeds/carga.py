@@ -7,22 +7,29 @@ O relatório liberado aponta para um documento cujo arquivo não existe no armaz
 
 Como grava:
 
-* clínicas como ``neurothay_plataforma`` e usuários como ``neurothay_auth`` (``SET LOCAL
-  ROLE`` na conexão administrativa, ``INSERT ... ON CONFLICT DO NOTHING``);
+* clínicas como ``neurothay_plataforma`` e usuários e credenciais como ``neurothay_auth``
+  (``SET LOCAL ROLE`` na conexão administrativa, ``INSERT ... ON CONFLICT DO NOTHING``); o
+  operador da plataforma direto pela conexão administrativa (em produção quem cadastra
+  operadores é a infraestrutura: nenhum papel da aplicação tem ``INSERT`` nessa tabela);
 * todo o resto pela engine da API (login membro de ``neurothay_app``) dentro de
   :func:`~neurothay.nucleo.banco.sessao_clinica`: a carga passa pelas mesmas políticas de RLS,
   privilégios e gatilhos que a aplicação.
+
+**Acesso de demonstração (só desenvolvimento):** todos os usuários entram com
+:data:`SENHA_DEV`; equipe e operador já têm 2FA ativo com o segredo TOTP determinístico de
+:func:`segredo_totp_seed` (``python -m neurothay.totp <email>`` mostra o código atual). Lista
+em ``docs/12_ambiente_local.md``.
 
 Determinística (UUIDv5 a partir de nomes fixos, datas fixas) e idempotente: a clínica cujos
 dados já existem é pulada inteira, e cada clínica é gravada em uma única transação.
 """
 
+import base64
 import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
-from typing import Any
 
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -33,7 +40,13 @@ from neurothay.modulos.agenda.modelos import Agendamento, Disponibilidade, Serie
 from neurothay.modulos.auditoria.modelos import SolicitacaoTitular
 from neurothay.modulos.clinica.modelos import Area, Clinica, Habilidade, Sala, TermoConsentimento
 from neurothay.modulos.ia.modelos import IaSugestao
-from neurothay.modulos.identidade.modelos import Convite, Usuario, Vinculo
+from neurothay.modulos.identidade.modelos import (
+    Convite,
+    CredencialUsuario,
+    OperadorPlataforma,
+    Usuario,
+    Vinculo,
+)
 from neurothay.modulos.pessoas.modelos import (
     Consentimento,
     Crianca,
@@ -65,6 +78,7 @@ from neurothay.modulos.relatorios.modelos import Documento, Relatorio
 from neurothay.modulos.sessoes.modelos import ObservacaoProfissional, Sessao, SessaoObjetivo
 from neurothay.nucleo.banco import sessao_clinica
 from neurothay.nucleo.modelos import ChaveIdempotencia
+from neurothay.nucleo.seguranca import CifraTotp, Senhas
 
 _ESPACO = uuid.UUID("6f1d3c2a-5b4e-4f00-9a7c-000000005eed")
 _FUSO = timezone(timedelta(hours=-3))  # America/Sao_Paulo, sem horário de verão desde 2019
@@ -117,6 +131,7 @@ class ClinicaSeed:
     nome: str
     dominio: str
     gestor: PessoaSeed
+    recepcao: PessoaSeed
     # O primeiro profissional atende na série semanal; o segundo, em escala (sessão avulsa).
     profissionais: tuple[ProfissionalSeed, ...]
     # A primeira criança recebe o prontuário completo; as demais, cadastro e equipe.
@@ -131,6 +146,7 @@ CLINICAS: tuple[ClinicaSeed, ...] = (
         nome="Clínica Exemplo Alfa",
         dominio="clinica-alfa.example",
         gestor=PessoaSeed("renata", "Renata Costa"),
+        recepcao=PessoaSeed("lia", "Lia Martins"),
         profissionais=(
             ProfissionalSeed("ana", "Ana Souza", "fonoaudiologia", "CRFa", "2-00000"),
             ProfissionalSeed("bruno", "Bruno Lima", "terapia_ocupacional", "CREFITO", "00000-TO"),
@@ -152,6 +168,7 @@ CLINICAS: tuple[ClinicaSeed, ...] = (
         nome="Clínica Exemplo Beta",
         dominio="clinica-beta.example",
         gestor=PessoaSeed("julia", "Júlia Prado"),
+        recepcao=PessoaSeed("otavio", "Otávio Reis"),
         profissionais=(
             ProfissionalSeed("elisa", "Elisa Rocha", "fonoaudiologia", "CRFa", "2-00001"),
             ProfissionalSeed("diego", "Diego Alves", "fisioterapia", "CREFITO", "00001-F"),
@@ -167,32 +184,154 @@ CLINICAS: tuple[ClinicaSeed, ...] = (
 )
 
 
+# Senha de todos os usuários fictícios. Só desenvolvimento: os seeds recusam produção.
+SENHA_DEV = "NeuroThay-dev-2026!"
+EMAIL_OPERADOR = "operador@neurothay.example"
+# Equipe ainda sem 2FA, para exercitar o primeiro acesso (etapa configurar_segundo_fator).
+SEM_2FA = frozenset({"carla@clinica-alfa.example"})
+# Profissional da Alfa que também atende na Beta: dois contextos (tela de escolha).
+MULTICLINICA = ("alfa", "fabio", "beta")
+_ATIVACAO_2FA = datetime(2026, 6, 1, 12, tzinfo=UTC)
+
+
 def _email(nome_chave: str, dominio: str) -> str:
     return f"{nome_chave}@{dominio}"
 
 
-def _usuarios(c: ClinicaSeed) -> list[dict[str, Any]]:
-    pessoas = [c.gestor, *(PessoaSeed(p.chave, p.nome) for p in c.profissionais)]
-    pessoas.append(c.responsaveis[0][0])  # representante legal com acesso ao portal
+def segredo_totp_seed(email: str) -> str:
+    """Segredo TOTP (base32, 32 caracteres) de um usuário fictício: derivado do e-mail."""
+    resumo = hashlib.sha256(f"neurothay-seed-totp:{email}".encode()).digest()
+    return base64.b32encode(resumo).decode()[:32]
+
+
+@dataclass(frozen=True)
+class UsuarioSeed:
+    id: uuid.UUID
+    email: str
+    nome: str
+    perfil: str  # gestor, recepcao, profissional, responsavel ou operador
+    clinica: str | None
+
+    @property
+    def dois_fatores(self) -> bool:
+        return self.perfil != "responsavel" and self.email not in SEM_2FA
+
+
+def _usuarios(c: ClinicaSeed) -> list[UsuarioSeed]:
+    pessoas = [
+        (c.gestor, "gestor"),
+        (c.recepcao, "recepcao"),
+        *((PessoaSeed(p.chave, p.nome), "profissional") for p in c.profissionais),
+        (c.responsaveis[0][0], "responsavel"),  # representante legal com acesso ao portal
+    ]
     return [
-        {
-            "id": id_seed(c.chave, "usuario", p.chave),
-            "email": _email(p.chave, c.dominio),
-            "nome": p.nome,
-        }
-        for p in pessoas
+        UsuarioSeed(
+            id=id_seed(c.chave, "usuario", p.chave),
+            email=_email(p.chave, c.dominio),
+            nome=p.nome,
+            perfil=perfil,
+            clinica=c.nome,
+        )
+        for p, perfil in pessoas
     ]
 
 
-async def _carregar_globais(engine_admin: AsyncEngine) -> None:
-    """Clínicas (papel da plataforma) e usuários (papel de identidade)."""
+def usuarios_seed() -> list[UsuarioSeed]:
+    """Todos os usuários fictícios que podem entrar no sistema."""
+    operador = UsuarioSeed(
+        id=id_seed("plataforma", "usuario", "operador"),
+        email=EMAIL_OPERADOR,
+        nome="Operadora NeuroThay",
+        perfil="operador",
+        clinica=None,
+    )
+    return [*(u for c in CLINICAS for u in _usuarios(c)), operador]
+
+
+async def _carregar_globais(engine_admin: AsyncEngine, senhas: Senhas, cifra: CifraTotp) -> None:
+    """Clínicas (papel da plataforma), usuários e credenciais (papel de identidade)."""
     clinicas = [{"id": id_seed(c.chave, "clinica"), "nome": c.nome} for c in CLINICAS]
-    usuarios = [u for c in CLINICAS for u in _usuarios(c)]
+    usuarios = usuarios_seed()
+    senha_hash = await senhas.gerar_hash(SENHA_DEV)
+    credenciais = [
+        {
+            "usuario_id": u.id,
+            "senha_hash": senha_hash,
+            "totp_segredo_cifrado": (
+                cifra.cifrar(segredo_totp_seed(u.email), u.id) if u.dois_fatores else None
+            ),
+            "totp_ativado_em": _ATIVACAO_2FA if u.dois_fatores else None,
+        }
+        for u in usuarios
+    ]
     async with engine_admin.begin() as conexao:
         await conexao.execute(text("SET LOCAL ROLE neurothay_plataforma"))
         await conexao.execute(insert(Clinica).values(clinicas).on_conflict_do_nothing())
         await conexao.execute(text("SET LOCAL ROLE neurothay_auth"))
-        await conexao.execute(insert(Usuario).values(usuarios).on_conflict_do_nothing())
+        await conexao.execute(
+            insert(Usuario)
+            .values([{"id": u.id, "email": u.email, "nome": u.nome} for u in usuarios])
+            .on_conflict_do_nothing()
+        )
+        await conexao.execute(
+            insert(CredencialUsuario).values(credenciais).on_conflict_do_nothing()
+        )
+        await conexao.execute(text("RESET ROLE"))
+        await conexao.execute(
+            insert(OperadorPlataforma)
+            .values([{"usuario_id": u.id} for u in usuarios if u.perfil == "operador"])
+            .on_conflict_do_nothing()
+        )
+
+
+async def _carregar_recepcao(sessao: AsyncSession, c: ClinicaSeed) -> None:
+    """Vínculo da recepção (idempotente: também completa bancos carregados antes dela)."""
+    await sessao.execute(
+        insert(Vinculo)
+        .values(
+            id=id_seed(c.chave, "vinculo", "recepcao"),
+            clinica_id=id_seed(c.chave, "clinica"),
+            usuario_id=id_seed(c.chave, "usuario", c.recepcao.chave),
+            perfil="recepcao",
+        )
+        .on_conflict_do_nothing()
+    )
+
+
+async def _carregar_multiclinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
+    """Cadastro e vínculo do profissional de outra clínica (idempotente)."""
+    origem, chave, destino = MULTICLINICA
+    if c.chave != destino:
+        return
+    clinica_origem = next(x for x in CLINICAS if x.chave == origem)
+    pessoa = next(p for p in clinica_origem.profissionais if p.chave == chave)
+    usuario_id = id_seed(origem, "usuario", chave)
+    cid = id_seed(destino, "clinica")
+    await sessao.execute(
+        insert(Profissional)
+        .values(
+            id=id_seed(destino, "profissional", f"{origem}-{chave}"),
+            clinica_id=cid,
+            usuario_id=usuario_id,
+            nome=pessoa.nome,
+            email=_email(chave, clinica_origem.dominio),
+            profissao=pessoa.profissao,
+            conselho_sigla=pessoa.conselho_sigla,
+            conselho_numero=pessoa.conselho_numero,
+            conselho_uf="SP" if pessoa.conselho_sigla else None,
+        )
+        .on_conflict_do_nothing()
+    )
+    await sessao.execute(
+        insert(Vinculo)
+        .values(
+            id=id_seed(destino, "vinculo", f"{origem}-{chave}"),
+            clinica_id=cid,
+            usuario_id=usuario_id,
+            perfil="profissional",
+        )
+        .on_conflict_do_nothing()
+    )
 
 
 async def _gravar(sessao: AsyncSession, *objetos: Base) -> None:
@@ -773,9 +912,23 @@ async def contar(engine_app: AsyncEngine, clinica_id: uuid.UUID) -> dict[str, in
         }
 
 
-async def carregar(engine_app: AsyncEngine, engine_admin: AsyncEngine) -> dict[str, bool]:
-    """Carrega as duas clínicas; devolve, por clínica, se ela foi gravada agora."""
-    await _carregar_globais(engine_admin)
+async def carregar(
+    engine_app: AsyncEngine,
+    engine_admin: AsyncEngine,
+    *,
+    senhas: Senhas | None = None,
+    cifra: CifraTotp | None = None,
+) -> dict[str, bool]:
+    """Carrega as duas clínicas; devolve, por clínica, se ela foi gravada agora.
+
+    ``cifra`` precisa ser a mesma da API (``NEUROTHAY_CHAVE_TOTP``; sem ela, a chave de
+    desenvolvimento), senão os segredos TOTP gravados não se decifram no login.
+    """
+    await _carregar_globais(
+        engine_admin,
+        senhas or Senhas(memoria_kib=65536, iteracoes=3),
+        cifra or CifraTotp.de_desenvolvimento(),
+    )
     gravadas: dict[str, bool] = {}
     for c in CLINICAS:
         cid = id_seed(c.chave, "clinica")
@@ -789,5 +942,7 @@ async def carregar(engine_app: AsyncEngine, engine_admin: AsyncEngine) -> dict[s
             )
             if existe is None:
                 await _carregar_clinica(sessao, c)
+            await _carregar_recepcao(sessao, c)
+            await _carregar_multiclinica(sessao, c)
             gravadas[c.nome] = existe is None
     return gravadas

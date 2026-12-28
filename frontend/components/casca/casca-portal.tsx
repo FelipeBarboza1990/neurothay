@@ -1,22 +1,44 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ItemNavegacao } from "@/components/casca/item-navegacao";
 import { Marca } from "@/components/casca/marca";
+import { MenuUsuario } from "@/components/casca/menu-usuario";
+import { Icone } from "@/components/ui/icone";
 import { MENU_PORTAL } from "@/lib/navegacao";
+
+const ID_CONTA = "painel-conta";
 
 /**
  * Casca do portal dos responsáveis, pensada primeiro para o celular: topo com a
- * marca, conteúdo em coluna estreita e barra inferior fixa com cinco itens.
+ * marca e o botão "Conta" (nome, troca de clínica e Sair), conteúdo em coluna
+ * estreita e barra inferior fixa com cinco itens.
  */
 export function CascaPortal({ children }: { children: ReactNode }) {
   const caminhoAtual = usePathname();
+  const [contaAberta, setContaAberta] = useState(false);
+
   return (
     <>
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-borda bg-superficie px-4 py-3">
-        <Marca href="/portal" className="text-subtitulo" />
+      <header className="sticky top-0 z-10 border-b border-borda bg-superficie">
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <Marca href="/portal" className="text-subtitulo" />
+          <button
+            type="button"
+            aria-expanded={contaAberta}
+            aria-controls={ID_CONTA}
+            onClick={() => setContaAberta(!contaAberta)}
+            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-controle border border-borda-forte bg-superficie px-3 text-pequeno font-semibold text-texto"
+          >
+            <Icone nome="pessoa" />
+            Conta
+          </button>
+        </div>
+        <div id={ID_CONTA} hidden={!contaAberta} className="mx-auto max-w-[560px] pb-4">
+          <MenuUsuario className="border-t-0 pt-0" />
+        </div>
       </header>
       <main
         id="conteudo"

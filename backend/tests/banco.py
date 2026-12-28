@@ -43,6 +43,8 @@ SELECT c.relname
 class Bancos:
     dono: str  # superusuário no banco temporário (migrações, seeds, contraprova)
     app: str  # login comum, membro de neurothay_app, sem BYPASSRLS
+    auth: str  # login comum, membro de neurothay_auth
+    plataforma: str  # login comum, membro de neurothay_plataforma
 
 
 def config_alembic(url: str) -> ConfigAlembic:
@@ -84,14 +86,16 @@ def banco_temporario() -> Iterator[str]:
 
 
 @contextmanager
-def login_app(url_banco: str) -> Iterator[str]:
-    """Login de teste membro de neurothay_app (exige o banco já migrado)."""
-    nome, senha = f"neurothay_teste_api_{secrets.token_hex(4)}", secrets.token_hex(16)
+def login_app(url_banco: str, papel: str = "neurothay_app") -> Iterator[str]:
+    """Login de teste membro de ``papel`` (exige o banco já migrado)."""
+    sufixo = papel.removeprefix("neurothay_")
+    nome = f"neurothay_teste_{sufixo}_{secrets.token_hex(4)}"
+    senha = secrets.token_hex(16)
     with _admin() as conexao:
         conexao.execute(
             text(
                 f"CREATE ROLE {nome} LOGIN PASSWORD '{senha}' "
-                "NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE IN ROLE neurothay_app"
+                "NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE IN ROLE " + papel
             )
         )
     try:

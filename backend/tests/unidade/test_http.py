@@ -5,7 +5,7 @@ import uuid
 import httpx
 import pytest
 
-from tests.apoio import ORIGEM_FRONTEND, FabricaCliente, verificar_problema
+from tests.apoio import ORIGEM_FRONTEND, FabricaCliente, segredos_producao, verificar_problema
 
 pytestmark = pytest.mark.anyio
 
@@ -85,7 +85,7 @@ async def test_documentacao_disponivel_fora_de_producao(cliente: httpx.AsyncClie
 
 
 async def test_producao_esconde_documentacao_e_liga_hsts(criar_cliente: FabricaCliente) -> None:
-    async with criar_cliente(ambiente="producao") as (_app, cliente):
+    async with criar_cliente(ambiente="producao", **segredos_producao()) as (_app, cliente):
         openapi = await cliente.get("/v1/openapi.json")
         docs = await cliente.get("/v1/docs")
         saude = await cliente.get("/v1/saude")

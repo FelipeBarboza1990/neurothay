@@ -52,6 +52,8 @@ def test_linha_de_comando(
     bancos: Bancos, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("NEUROTHAY_BANCO_URL", bancos.app)
+    monkeypatch.setenv("NEUROTHAY_BANCO_URL_AUTH", bancos.auth)
+    monkeypatch.setenv("NEUROTHAY_BANCO_URL_PLATAFORMA", bancos.plataforma)
     monkeypatch.setenv("NEUROTHAY_BANCO_URL_MIGRACOES", bancos.dono)
     monkeypatch.setenv("NEUROTHAY_AMBIENTE", "local")
 
@@ -60,3 +62,5 @@ def test_linha_de_comando(
     saida = capsys.readouterr().out
     assert "Clínica Exemplo Alfa: já existia (pulada)" in saida
     assert "Clínica Exemplo Beta: já existia (pulada)" in saida
+    assert "renata@clinica-alfa.example" in saida
+    assert "(sem 2FA)" in saida
