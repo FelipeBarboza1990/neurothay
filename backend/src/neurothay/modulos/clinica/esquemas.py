@@ -11,7 +11,6 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
-    field_validator,
 )
 
 from neurothay.nucleo.paginacao import Paginacao
@@ -41,24 +40,27 @@ class ConfiguracoesClinica(Entrada):
     horario_funcionamento: list[HorarioFuncionamento] | None = None
 
 
+def _fuso(valor: str) -> str:
+    try:
+        ZoneInfo(valor)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("Fuso horário desconhecido") from exc
+    return valor
+
+
+NomeClinica = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+Fuso = Annotated[str, Field(max_length=64), AfterValidator(_fuso)]
+
+
 class CriarClinicaEntrada(Entrada):
-    nome: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+    nome: NomeClinica
     razao_social: str | None = Field(default=None, max_length=200)
     cnpj: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
-    fuso_horario: str = Field(default="America/Sao_Paulo", max_length=64)
+    fuso_horario: Fuso = "America/Sao_Paulo"
     encarregado_nome: str | None = Field(default=None, max_length=200)
     encarregado_email: Email | None = None
     configuracoes: ConfiguracoesClinica | None = None
     email_gestor: Email
-
-    @field_validator("fuso_horario")
-    @classmethod
-    def _fuso_valido(cls, valor: str) -> str:
-        try:
-            ZoneInfo(valor)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError("Fuso horário desconhecido") from exc
-        return valor
 
 
 class AlterarStatusEntrada(Entrada):
@@ -108,3 +110,39 @@ class Termo(BaseModel):
 
 class ListaTermos(BaseModel):
     dados: list[Termo]
+
+
+NomeSala = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+TextoCurto = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class ClinicaAtualizacao(Entrada):
+    """``PATCH /clinica``: só os campos enviados mudam (``configuracoes`` troca inteira)."""
+
+    nome: NomeClinica | None = None
+    razao_social: TextoCurto | None = None
+    cnpj: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    fuso_horario: Fuso | None = None
+    encarregado_nome: TextoCurto | None = None
+    encarregado_email: Email | None = None
+    configuracoes: ConfiguracoesClinica | None = None
+
+
+class SalaEntrada(Entrada):
+    nome: NomeSala
+    ativa: bool = True
+
+
+class SalaAtualizacao(Entrada):
+    nome: NomeSala | None = None
+    ativa: bool | None = None
+
+
+class Sala(BaseModel):
+    id: uuid.UUID
+    nome: str
+    ativa: bool
+
+
+class ListaSalas(BaseModel):
+    dados: list[Sala]
