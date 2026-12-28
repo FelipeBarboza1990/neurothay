@@ -1,0 +1,1078 @@
+-- Migração 0001 (esquema inicial), parte 05_tabelas.
+-- Trecho literal de docs/banco/schema.sql (seções 3 a 17), que segue como referência do desenho.
+-- Arquivo congelado: mudanças no esquema entram em uma migração nova, nunca aqui.
+
+-- -----------------------------------------------------------------------------
+-- 3. Plataforma e identidade (tabelas globais, sem clínica)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE clinicas (
+    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    nome               text NOT NULL CHECK (length(btrim(nome)) BETWEEN 2 AND 200),
+    razao_social       text,
+    cnpj               text UNIQUE CHECK (cnpj ~ '^[0-9]{14}$'),
+    status             text NOT NULL DEFAULT 'ativa' CHECK (status IN ('ativa', 'suspensa', 'encerrada')),
+    fuso_horario       text NOT NULL DEFAULT 'America/Sao_Paulo',
+    encarregado_nome   text,          -- encarregado (DPO) da clínica, que é a controladora
+    encarregado_email  text CHECK (encarregado_email = lower(encarregado_email)),
+    configuracoes      jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(configuracoes) = 'object'),
+    encerrada_em       timestamptz,
+    criado_em          timestamptz NOT NULL DEFAULT now(),
+    atualizado_em      timestamptz NOT NULL DEFAULT now(),
+    CHECK ((status = 'encerrada') = (encerrada_em IS NOT NULL))
+);
+
+-- Identidade global: a mesma pessoa pode ter vínculo com mais de uma clínica.
+CREATE TABLE usuarios (
+    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    email              text NOT NULL UNIQUE CHECK (email = lower(email) AND email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+    nome               text NOT NULL CHECK (length(btrim(nome)) BETWEEN 2 AND 200),
+    telefone           text CHECK (telefone ~ '^\+?[0-9]{10,15}$'),
+    status             text NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'bloqueado', 'desativado')),
+    ultimo_acesso_em   timestamptz,
+    criado_em          timestamptz NOT NULL DEFAULT now(),
+    atualizado_em      timestamptz NOT NULL DEFAULT now()
+);
+
+-- Segredos de autenticação separados do perfil: só o papel neurothay_auth lê.
+CREATE TABLE credenciais_usuario (
+    usuario_id               uuid PRIMARY KEY REFERENCES usuarios (id),
+    senha_hash               text NOT NULL CHECK (senha_hash LIKE '$argon2id$%'),
+    senha_alterada_em        timestamptz NOT NULL DEFAULT now(),
+    totp_segredo_cifrado     bytea,
+    totp_ativado_em          timestamptz,
+    codigos_recuperacao_hash text[] NOT NULL DEFAULT '{}',
+    tentativas_falhas        integer NOT NULL DEFAULT 0 CHECK (tentativas_falhas >= 0),
+    bloqueado_ate            timestamptz,
+    atualizado_em            timestamptz NOT NULL DEFAULT now(),
+    CHECK (totp_ativado_em IS NULL OR totp_segredo_cifrado IS NOT NULL)
+);
+
+CREATE TABLE operadores_plataforma (
+    usuario_id    uuid PRIMARY KEY REFERENCES usuarios (id),
+    criado_por    uuid REFERENCES usuarios (id),
+    criado_em     timestamptz NOT NULL DEFAULT now()
+);
+
+-- Refresh tokens com rotação: cada uso gera um novo token na mesma família.
+-- Reuso de um token já usado revoga a família inteira (sinal de roubo).
+CREATE TABLE sessoes_autenticacao (
+    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id         uuid NOT NULL REFERENCES usuarios (id),
+    familia_id         uuid NOT NULL,
+    token_hash         bytea NOT NULL UNIQUE CHECK (length(token_hash) = 32),  -- SHA-256
+    clinica_id         uuid REFERENCES clinicas (id),  -- clínica escolhida para o access token
+    perfil             text CHECK (perfil IN ('gestor', 'recepcao', 'profissional', 'responsavel')),
+    segundo_fator_em   timestamptz,
+    ip                 inet,
+    user_agent         text,
+    criado_em          timestamptz NOT NULL DEFAULT now(),
+    expira_em          timestamptz NOT NULL,
+    usado_em           timestamptz,
+    revogado_em        timestamptz,
+    motivo_revogacao   text CHECK (motivo_revogacao IN ('logout', 'reuso_detectado', 'senha_alterada', 'vinculo_encerrado', 'administrativo')),
+    CHECK (expira_em > criado_em),
+    CHECK ((revogado_em IS NULL) = (motivo_revogacao IS NULL))
+);
+CREATE INDEX sessoes_autenticacao_usuario_idx ON sessoes_autenticacao (usuario_id) WHERE revogado_em IS NULL;
+CREATE INDEX sessoes_autenticacao_familia_idx ON sessoes_autenticacao (familia_id);
+
+CREATE TABLE tokens_redefinicao_senha (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id    uuid NOT NULL REFERENCES usuarios (id),
+    token_hash    bytea NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+    criado_em     timestamptz NOT NULL DEFAULT now(),
+    expira_em     timestamptz NOT NULL,
+    usado_em      timestamptz,
+    CHECK (expira_em > criado_em)
+);
+CREATE INDEX tokens_redefinicao_senha_usuario_idx ON tokens_redefinicao_senha (usuario_id);
+
+-- -----------------------------------------------------------------------------
+-- 4. Acesso à clínica
+-- -----------------------------------------------------------------------------
+
+-- Uma linha por (usuário, clínica, perfil). Quem é gestor e também atende
+-- crianças tem duas linhas: 'gestor' e 'profissional'.
+CREATE TABLE vinculos (
+    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id          uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    usuario_id          uuid NOT NULL REFERENCES usuarios (id),
+    perfil              text NOT NULL CHECK (perfil IN ('gestor', 'recepcao', 'profissional', 'responsavel')),
+    status              text NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'suspenso', 'encerrado')),
+    inicio              timestamptz NOT NULL DEFAULT now(),
+    fim                 timestamptz,
+    criado_por_usuario_id uuid REFERENCES usuarios (id),
+    criado_em           timestamptz NOT NULL DEFAULT now(),
+    atualizado_em       timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, usuario_id, perfil),
+    CHECK ((status = 'encerrado') = (fim IS NOT NULL))
+);
+CREATE INDEX vinculos_usuario_idx ON vinculos (usuario_id) WHERE status = 'ativo';
+
+-- -----------------------------------------------------------------------------
+-- 5. Pessoas: profissionais, crianças e responsáveis
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE profissionais (
+    id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id           uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    usuario_id           uuid REFERENCES usuarios (id),  -- preenchido quando o convite é aceito
+    nome                 text NOT NULL CHECK (length(btrim(nome)) BETWEEN 2 AND 200),
+    email                text NOT NULL CHECK (email = lower(email)),
+    profissao            text NOT NULL CHECK (profissao IN ('psicologia', 'fonoaudiologia', 'terapia_ocupacional',
+                             'fisioterapia', 'psicopedagogia', 'analise_do_comportamento', 'outra')),
+    profissao_descricao  text,
+    conselho_sigla       text CHECK (conselho_sigla ~ '^[A-Za-z-]{2,12}$'),   -- CRP, CRFa, CREFITO...
+    conselho_numero      text CHECK (conselho_numero ~ '^[0-9A-Za-z./-]{1,20}$'),
+    conselho_uf          char(2) CHECK (conselho_uf ~ '^[A-Z]{2}$'),
+    status               text NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'inativo')),
+    criado_em            timestamptz NOT NULL DEFAULT now(),
+    atualizado_em        timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, usuario_id),
+    CHECK (profissao <> 'outra' OR profissao_descricao IS NOT NULL),
+    -- conselho é opcional (psicopedagogia e análise do comportamento podem não ter),
+    -- mas sigla e número andam juntos
+    CHECK ((conselho_sigla IS NULL) = (conselho_numero IS NULL))
+);
+CREATE INDEX profissionais_clinica_status_idx ON profissionais (clinica_id, status);
+
+-- Parte administrativa da criança (Recepção vê). O conteúdo clínico fica em
+-- perfil_crianca e demais tabelas clínicas.
+CREATE TABLE criancas (
+    id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id              uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    nome                    text NOT NULL CHECK (length(btrim(nome)) BETWEEN 2 AND 200),
+    nome_preferido          text,           -- como a criança gosta de ser chamada
+    data_nascimento         date NOT NULL,
+    sexo                    text NOT NULL DEFAULT 'nao_informado' CHECK (sexo IN ('feminino', 'masculino', 'intersexo', 'nao_informado')),
+    cpf_cifrado             bytea,          -- AES-256-GCM na aplicação
+    cpf_indice              bytea CHECK (length(cpf_indice) = 32),  -- HMAC-SHA256 para busca exata
+    status                  text NOT NULL DEFAULT 'ativa' CHECK (status IN ('ativa', 'inativa')),
+    data_inicio_atendimento date,
+    data_encerramento       date,
+    motivo_encerramento     text,
+    arquivada_em            timestamptz,    -- sai das listas; o prontuário continua retido
+    criado_em               timestamptz NOT NULL DEFAULT now(),
+    atualizado_em           timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, cpf_indice),
+    CHECK ((cpf_cifrado IS NULL) = (cpf_indice IS NULL)),
+    CHECK (status = 'inativa' OR data_encerramento IS NULL),
+    CHECK (data_encerramento IS NULL OR data_inicio_atendimento IS NULL OR data_encerramento >= data_inicio_atendimento)
+);
+CREATE INDEX criancas_clinica_status_idx ON criancas (clinica_id, status) WHERE arquivada_em IS NULL;
+CREATE INDEX criancas_clinica_nome_idx ON criancas (clinica_id, lower(nome));
+
+CREATE TABLE responsaveis (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    usuario_id     uuid REFERENCES usuarios (id),   -- só existe se tiver acesso ao portal
+    nome           text NOT NULL CHECK (length(btrim(nome)) BETWEEN 2 AND 200),
+    email          text CHECK (email = lower(email)),
+    telefone       text CHECK (telefone ~ '^\+?[0-9]{10,15}$'),
+    cpf_cifrado    bytea,
+    cpf_indice     bytea CHECK (length(cpf_indice) = 32),
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, usuario_id),
+    UNIQUE (clinica_id, cpf_indice),
+    CHECK ((cpf_cifrado IS NULL) = (cpf_indice IS NULL))
+);
+
+CREATE TABLE crianca_responsavel (
+    id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id            uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id            uuid NOT NULL,
+    responsavel_id        uuid NOT NULL,
+    parentesco            text NOT NULL CHECK (parentesco IN ('mae', 'pai', 'avo', 'irmao', 'tio', 'tutor_legal', 'guardiao', 'outro')),
+    parentesco_descricao  text,
+    representante_legal   boolean NOT NULL DEFAULT false,
+    pode_acessar_portal   boolean NOT NULL DEFAULT false,
+    inicio                date NOT NULL DEFAULT current_date,
+    fim                   date,
+    criado_em             timestamptz NOT NULL DEFAULT now(),
+    atualizado_em         timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, crianca_id, responsavel_id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, responsavel_id) REFERENCES responsaveis (clinica_id, id),
+    CHECK (parentesco <> 'outro' OR parentesco_descricao IS NOT NULL),
+    CHECK (fim IS NULL OR fim >= inicio)
+);
+CREATE INDEX crianca_responsavel_responsavel_idx ON crianca_responsavel (clinica_id, responsavel_id) WHERE fim IS NULL;
+
+-- Convites por e-mail (equipe e responsáveis). O token vai no link; aqui fica só o hash.
+CREATE TABLE convites (
+    id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id              uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    email                   text NOT NULL CHECK (email = lower(email)),
+    perfil                  text NOT NULL CHECK (perfil IN ('gestor', 'recepcao', 'profissional', 'responsavel')),
+    profissional_id         uuid,
+    responsavel_id          uuid,
+    token_hash              bytea NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+    criado_por_usuario_id   uuid REFERENCES usuarios (id),
+    criado_em               timestamptz NOT NULL DEFAULT now(),
+    expira_em               timestamptz NOT NULL,
+    aceito_em               timestamptz,
+    aceito_por_usuario_id   uuid REFERENCES usuarios (id),
+    revogado_em             timestamptz,
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    FOREIGN KEY (clinica_id, responsavel_id) REFERENCES responsaveis (clinica_id, id),
+    CHECK ((perfil = 'profissional') = (profissional_id IS NOT NULL)),
+    CHECK ((perfil = 'responsavel') = (responsavel_id IS NOT NULL)),
+    CHECK ((aceito_em IS NULL) = (aceito_por_usuario_id IS NULL)),
+    CHECK (expira_em > criado_em)
+);
+CREATE UNIQUE INDEX convites_pendente_unico_idx ON convites (clinica_id, email, perfil)
+    WHERE aceito_em IS NULL AND revogado_em IS NULL;
+
+-- -----------------------------------------------------------------------------
+-- 6. Documentos (metadados; o arquivo fica no armazenamento de objetos)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE documentos (
+    id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id             uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id             uuid,
+    categoria              text NOT NULL CHECK (categoria IN ('laudo', 'termo_consentimento', 'relatorio',
+                               'material_atividade', 'exportacao_dados', 'outro')),
+    nome_arquivo           text NOT NULL CHECK (length(nome_arquivo) BETWEEN 1 AND 255),
+    chave_objeto           text NOT NULL UNIQUE,   -- clinicas/<clinica_id>/<uuid>; nunca o nome original
+    mime_tipo              text NOT NULL CHECK (mime_tipo IN ('application/pdf', 'image/jpeg', 'image/png',
+                               'application/zip', 'application/json')),
+    tamanho_bytes          bigint NOT NULL CHECK (tamanho_bytes > 0 AND tamanho_bytes <= 26214400),  -- 25 MiB
+    sha256                 bytea CHECK (length(sha256) = 32),  -- preenchido quando o upload é confirmado
+    status                 text NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'disponivel', 'removido')),
+    enviado_por_usuario_id uuid REFERENCES usuarios (id),
+    reter_ate              date,
+    removido_em            timestamptz,
+    criado_em              timestamptz NOT NULL DEFAULT now(),
+    atualizado_em          timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    CHECK (status <> 'disponivel' OR sha256 IS NOT NULL),
+    CHECK ((status = 'removido') = (removido_em IS NOT NULL))
+);
+CREATE INDEX documentos_crianca_idx ON documentos (clinica_id, crianca_id, categoria) WHERE status = 'disponivel';
+
+-- -----------------------------------------------------------------------------
+-- 7. Consentimento (LGPD art. 14 para crianças)
+-- -----------------------------------------------------------------------------
+
+-- Texto de cada versão do termo, para provar o que exatamente foi aceito.
+CREATE TABLE termos_consentimento (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    finalidade     text NOT NULL CHECK (finalidade IN ('atendimento_e_prontuario', 'portal_responsaveis', 'ia_apoio_profissional')),
+    versao         text NOT NULL CHECK (versao ~ '^[0-9]+(\.[0-9]+)*$'),
+    texto          text NOT NULL,
+    texto_sha256   bytea NOT NULL CHECK (length(texto_sha256) = 32),
+    publicado_em   timestamptz NOT NULL DEFAULT now(),
+    substituido_em timestamptz,
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, id, finalidade),
+    UNIQUE (clinica_id, finalidade, versao)
+);
+
+CREATE TABLE consentimentos (
+    id                          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id                  uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id                  uuid NOT NULL,
+    responsavel_id              uuid NOT NULL,   -- quem consentiu (deve ser representante legal)
+    termo_id                    uuid NOT NULL,
+    finalidade                  text NOT NULL,
+    meio                        text NOT NULL CHECK (meio IN ('assinatura_digitalizada', 'aceite_eletronico')),
+    concedido_em                timestamptz NOT NULL DEFAULT now(),
+    evidencia_documento_id      uuid,            -- termo assinado digitalizado
+    ip                          inet,            -- aceite eletrônico no portal
+    registrado_por_usuario_id   uuid REFERENCES usuarios (id),
+    revogado_em                 timestamptz,
+    revogado_por_responsavel_id uuid,
+    motivo_revogacao            text,
+    criado_em                   timestamptz NOT NULL DEFAULT now(),
+    atualizado_em               timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id, responsavel_id) REFERENCES crianca_responsavel (clinica_id, crianca_id, responsavel_id),
+    FOREIGN KEY (clinica_id, termo_id, finalidade) REFERENCES termos_consentimento (clinica_id, id, finalidade),
+    FOREIGN KEY (clinica_id, evidencia_documento_id) REFERENCES documentos (clinica_id, id),
+    FOREIGN KEY (clinica_id, revogado_por_responsavel_id) REFERENCES responsaveis (clinica_id, id),
+    CHECK (meio <> 'assinatura_digitalizada' OR evidencia_documento_id IS NOT NULL),
+    CHECK ((revogado_em IS NULL) = (revogado_por_responsavel_id IS NULL)),
+    CHECK (revogado_em IS NULL OR revogado_em >= concedido_em)
+);
+-- No máximo um consentimento ativo por criança, responsável e finalidade.
+CREATE UNIQUE INDEX consentimentos_ativo_unico_idx ON consentimentos (clinica_id, crianca_id, responsavel_id, finalidade)
+    WHERE revogado_em IS NULL;
+
+-- -----------------------------------------------------------------------------
+-- 8. Perfil clínico da criança
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE perfil_crianca (
+    id                               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id                       uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id                       uuid NOT NULL,
+    nivel_suporte                    smallint CHECK (nivel_suporte BETWEEN 1 AND 3),
+    nivel_suporte_fonte              text CHECK (nivel_suporte_fonte IN ('informado_por_responsavel', 'registrado_por_profissional')),
+    nivel_suporte_profissional_id    uuid,
+    comunicacao_tipo                 text CHECK (comunicacao_tipo IN ('verbal', 'nao_verbal')),
+    comunicacao_descricao            text,
+    recursos_comunicacao             text[] NOT NULL DEFAULT '{}',   -- ex.: 'CAA', 'PECS', 'gestos'
+    historico_desenvolvimento_cifrado bytea,   -- documento JSON (anamnese) cifrado na aplicação
+    atualizado_por_usuario_id        uuid REFERENCES usuarios (id),
+    criado_em                        timestamptz NOT NULL DEFAULT now(),
+    atualizado_em                    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, crianca_id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, nivel_suporte_profissional_id) REFERENCES profissionais (clinica_id, id),
+    CHECK ((nivel_suporte IS NULL) = (nivel_suporte_fonte IS NULL)),
+    CHECK ((nivel_suporte_fonte = 'registrado_por_profissional') = (nivel_suporte_profissional_id IS NOT NULL))
+);
+
+CREATE TABLE diagnosticos (
+    id                              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id                      uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id                      uuid NOT NULL,
+    descricao                       text NOT NULL CHECK (length(btrim(descricao)) BETWEEN 2 AND 500),
+    cid_versao                      text CHECK (cid_versao IN ('CID-10', 'CID-11')),
+    cid_codigo                      text CHECK (cid_codigo ~ '^[0-9A-Z]{3,4}(\.[0-9A-Z]{1,4})?$'),
+    fonte                           text NOT NULL CHECK (fonte IN ('informado_por_responsavel', 'registrado_por_profissional')),
+    informado_por_responsavel_id    uuid,
+    registrado_por_profissional_id  uuid,
+    data_diagnostico                date,
+    laudo_documento_id              uuid,
+    status                          text NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'inativo')),
+    criado_por_usuario_id           uuid REFERENCES usuarios (id),
+    criado_em                       timestamptz NOT NULL DEFAULT now(),
+    atualizado_em                   timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id, informado_por_responsavel_id)
+        REFERENCES crianca_responsavel (clinica_id, crianca_id, responsavel_id),
+    FOREIGN KEY (clinica_id, registrado_por_profissional_id) REFERENCES profissionais (clinica_id, id),
+    FOREIGN KEY (clinica_id, laudo_documento_id) REFERENCES documentos (clinica_id, id),
+    CHECK ((cid_codigo IS NULL) = (cid_versao IS NULL)),
+    CHECK ((fonte = 'registrado_por_profissional') = (registrado_por_profissional_id IS NOT NULL)),
+    CHECK (fonte <> 'informado_por_responsavel' OR registrado_por_profissional_id IS NULL)
+);
+CREATE INDEX diagnosticos_crianca_idx ON diagnosticos (clinica_id, crianca_id) WHERE status = 'ativo';
+
+CREATE TABLE sensibilidades_sensoriais (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id     uuid NOT NULL,
+    sistema        text NOT NULL CHECK (sistema IN ('auditivo', 'visual', 'tatil', 'olfativo', 'gustativo',
+                       'vestibular', 'proprioceptivo', 'interoceptivo')),
+    tipo_resposta  text NOT NULL CHECK (tipo_resposta IN ('hiper_responsivo', 'hipo_responsivo', 'busca_sensorial')),
+    descricao      text NOT NULL CHECK (length(btrim(descricao)) BETWEEN 2 AND 1000),
+    o_que_ajuda    text,
+    destaque       boolean NOT NULL DEFAULT false,   -- aparece no topo do perfil
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id)
+);
+CREATE INDEX sensibilidades_crianca_idx ON sensibilidades_sensoriais (clinica_id, crianca_id);
+
+CREATE TABLE interesses (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id     uuid NOT NULL,
+    descricao      text NOT NULL CHECK (length(btrim(descricao)) BETWEEN 2 AND 500),
+    observacao     text,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id)
+);
+CREATE INDEX interesses_crianca_idx ON interesses (clinica_id, crianca_id);
+
+-- Necessidades gerais de adaptação (perfil). Adaptações ligadas a uma versão do
+-- plano ficam em plano_adaptacoes.
+CREATE TABLE necessidades_adaptacao (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id     uuid NOT NULL,
+    descricao      text NOT NULL CHECK (length(btrim(descricao)) BETWEEN 2 AND 1000),
+    contexto       text,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id)
+);
+CREATE INDEX necessidades_adaptacao_crianca_idx ON necessidades_adaptacao (clinica_id, crianca_id);
+
+-- Equipe da criança: o vínculo ativo aqui é o que libera o acesso clínico.
+CREATE TABLE equipe_crianca (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id       uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id       uuid NOT NULL,
+    profissional_id  uuid NOT NULL,
+    funcao           text,       -- texto livre, ex.: "fonoaudióloga de referência"
+    inicio           date NOT NULL DEFAULT current_date,
+    fim              date,
+    criado_em        timestamptz NOT NULL DEFAULT now(),
+    atualizado_em    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    CHECK (fim IS NULL OR fim >= inicio)
+);
+CREATE UNIQUE INDEX equipe_crianca_ativa_unica_idx ON equipe_crianca (clinica_id, crianca_id, profissional_id) WHERE fim IS NULL;
+CREATE INDEX equipe_crianca_profissional_idx ON equipe_crianca (clinica_id, profissional_id) WHERE fim IS NULL;
+
+-- -----------------------------------------------------------------------------
+-- 9. Catálogos da clínica: áreas e habilidades
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE areas (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    nome           text NOT NULL CHECK (length(btrim(nome)) BETWEEN 2 AND 100),
+    ativa          boolean NOT NULL DEFAULT true,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id)
+);
+CREATE UNIQUE INDEX areas_nome_unico_idx ON areas (clinica_id, lower(nome));
+
+CREATE TABLE habilidades (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    area_id        uuid NOT NULL,
+    nome           text NOT NULL CHECK (length(btrim(nome)) BETWEEN 2 AND 200),
+    descricao      text,
+    ativa          boolean NOT NULL DEFAULT true,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, area_id) REFERENCES areas (clinica_id, id)
+);
+CREATE UNIQUE INDEX habilidades_nome_unico_idx ON habilidades (clinica_id, area_id, lower(nome));
+
+-- -----------------------------------------------------------------------------
+-- 10. Plano terapêutico (versionado)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE planos_terapeuticos (
+    id                            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id                    uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id                    uuid NOT NULL,
+    versao                        integer NOT NULL CHECK (versao > 0),
+    status                        text NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'vigente', 'substituido', 'encerrado')),
+    plano_anterior_id             uuid,
+    vigente_desde                 date,
+    vigente_ate                   date,
+    data_proxima_revisao          date,
+    revisado_por_profissional_id  uuid,
+    revisado_em                   timestamptz,
+    criado_por_usuario_id         uuid REFERENCES usuarios (id),
+    criado_em                     timestamptz NOT NULL DEFAULT now(),
+    atualizado_em                 timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, id, crianca_id),
+    UNIQUE (clinica_id, crianca_id, versao),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, plano_anterior_id, crianca_id) REFERENCES planos_terapeuticos (clinica_id, id, crianca_id),
+    FOREIGN KEY (clinica_id, revisado_por_profissional_id) REFERENCES profissionais (clinica_id, id),
+    CHECK (status = 'rascunho' OR (vigente_desde IS NOT NULL AND data_proxima_revisao IS NOT NULL
+                                   AND revisado_por_profissional_id IS NOT NULL AND revisado_em IS NOT NULL)),
+    CHECK ((status IN ('substituido', 'encerrado')) = (vigente_ate IS NOT NULL)),
+    CHECK (vigente_ate IS NULL OR vigente_ate >= vigente_desde),
+    CHECK (data_proxima_revisao IS NULL OR vigente_desde IS NULL OR data_proxima_revisao > vigente_desde)
+);
+-- Uma criança tem no máximo um plano vigente e um rascunho por vez.
+CREATE UNIQUE INDEX planos_vigente_unico_idx ON planos_terapeuticos (clinica_id, crianca_id) WHERE status = 'vigente';
+CREATE UNIQUE INDEX planos_rascunho_unico_idx ON planos_terapeuticos (clinica_id, crianca_id) WHERE status = 'rascunho';
+CREATE INDEX planos_revisao_idx ON planos_terapeuticos (clinica_id, data_proxima_revisao) WHERE status = 'vigente';
+
+CREATE TABLE plano_frequencias (
+    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id          uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    plano_id            uuid NOT NULL,
+    profissao           text NOT NULL CHECK (profissao IN ('psicologia', 'fonoaudiologia', 'terapia_ocupacional',
+                            'fisioterapia', 'psicopedagogia', 'analise_do_comportamento', 'outra')),
+    profissional_id     uuid,
+    sessoes_por_semana  numeric(3, 1) NOT NULL CHECK (sessoes_por_semana > 0 AND sessoes_por_semana <= 20),  -- 0.5 = quinzenal
+    duracao_minutos     smallint NOT NULL CHECK (duracao_minutos BETWEEN 15 AND 240),
+    criado_em           timestamptz NOT NULL DEFAULT now(),
+    atualizado_em       timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, plano_id) REFERENCES planos_terapeuticos (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id)
+);
+CREATE INDEX plano_frequencias_plano_idx ON plano_frequencias (clinica_id, plano_id);
+
+CREATE TABLE objetivos (
+    id                           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id                   uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    plano_id                     uuid NOT NULL,
+    crianca_id                   uuid NOT NULL,
+    -- Mesmo valor em todas as versões do "mesmo" objetivo: é o que liga o gráfico
+    -- de evolução quando o plano ganha uma versão nova.
+    objetivo_base_id             uuid NOT NULL,
+    area_id                      uuid NOT NULL,
+    horizonte                    text NOT NULL CHECK (horizonte IN ('curto', 'medio', 'longo')),
+    descricao                    text NOT NULL CHECK (length(btrim(descricao)) BETWEEN 5 AND 2000),
+    criterio_alcance             text NOT NULL CHECK (length(btrim(criterio_alcance)) BETWEEN 5 AND 2000),
+    tipo_medida                  text NOT NULL CHECK (tipo_medida IN ('escala', 'percentual', 'frequencia')),
+    escala_min                   smallint,
+    escala_max                   smallint,
+    escala_rotulos               jsonb,     -- ex.: {"0": "não realiza", "4": "independente"}
+    meta_valor                   numeric(7, 2),
+    status                       text NOT NULL DEFAULT 'em_andamento' CHECK (status IN ('em_andamento', 'alcancado', 'suspenso', 'reavaliar')),
+    alcancado_em                 date,
+    profissional_responsavel_id  uuid,
+    visivel_responsaveis         boolean NOT NULL DEFAULT false,  -- gráfico liberado no portal
+    ordem                        smallint NOT NULL DEFAULT 0,
+    criado_em                    timestamptz NOT NULL DEFAULT now(),
+    atualizado_em                timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, id, crianca_id),
+    UNIQUE (clinica_id, plano_id, id),
+    UNIQUE (clinica_id, plano_id, objetivo_base_id),
+    FOREIGN KEY (clinica_id, plano_id, crianca_id) REFERENCES planos_terapeuticos (clinica_id, id, crianca_id),
+    FOREIGN KEY (clinica_id, objetivo_base_id, crianca_id) REFERENCES objetivos (clinica_id, id, crianca_id),
+    FOREIGN KEY (clinica_id, area_id) REFERENCES areas (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_responsavel_id) REFERENCES profissionais (clinica_id, id),
+    CHECK (tipo_medida <> 'escala' OR (escala_min IS NOT NULL AND escala_max IS NOT NULL AND escala_min < escala_max)),
+    CHECK (tipo_medida = 'escala' OR (escala_min IS NULL AND escala_max IS NULL AND escala_rotulos IS NULL)),
+    CHECK (escala_rotulos IS NULL OR jsonb_typeof(escala_rotulos) = 'object'),
+    CHECK (tipo_medida <> 'percentual' OR meta_valor IS NULL OR meta_valor BETWEEN 0 AND 100),
+    CHECK (tipo_medida <> 'escala' OR meta_valor IS NULL OR meta_valor BETWEEN escala_min AND escala_max),
+    CHECK (meta_valor IS NULL OR meta_valor >= 0),
+    CHECK (status <> 'alcancado' OR alcancado_em IS NOT NULL)
+);
+CREATE INDEX objetivos_crianca_idx ON objetivos (clinica_id, crianca_id, status);
+CREATE INDEX objetivos_base_idx ON objetivos (clinica_id, objetivo_base_id);
+
+CREATE TABLE objetivo_habilidades (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    objetivo_id    uuid NOT NULL,
+    habilidade_id  uuid NOT NULL,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, objetivo_id, habilidade_id),
+    FOREIGN KEY (clinica_id, objetivo_id) REFERENCES objetivos (clinica_id, id),
+    FOREIGN KEY (clinica_id, habilidade_id) REFERENCES habilidades (clinica_id, id)
+);
+CREATE INDEX objetivo_habilidades_habilidade_idx ON objetivo_habilidades (clinica_id, habilidade_id);
+
+CREATE TABLE estrategias (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    plano_id       uuid NOT NULL,
+    objetivo_id    uuid,          -- nula = estratégia geral do plano
+    descricao      text NOT NULL CHECK (length(btrim(descricao)) BETWEEN 2 AND 2000),
+    ordem          smallint NOT NULL DEFAULT 0,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, plano_id) REFERENCES planos_terapeuticos (clinica_id, id),
+    FOREIGN KEY (clinica_id, plano_id, objetivo_id) REFERENCES objetivos (clinica_id, plano_id, id)
+);
+CREATE INDEX estrategias_plano_idx ON estrategias (clinica_id, plano_id);
+
+CREATE TABLE plano_adaptacoes (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    plano_id       uuid NOT NULL,
+    descricao      text NOT NULL CHECK (length(btrim(descricao)) BETWEEN 2 AND 2000),
+    contexto       text,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, plano_id) REFERENCES planos_terapeuticos (clinica_id, id)
+);
+CREATE INDEX plano_adaptacoes_plano_idx ON plano_adaptacoes (clinica_id, plano_id);
+
+-- Versões substituídas ou encerradas ficam congeladas: corrigir = criar nova versão.
+CREATE FUNCTION impedir_alteracao_plano_fechado() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_plano_id uuid;
+    v_status   text;
+BEGIN
+    IF TG_TABLE_NAME = 'planos_terapeuticos' THEN
+        IF OLD.status IN ('substituido', 'encerrado') THEN
+            RAISE EXCEPTION 'Plano % está fechado (status %) e não pode ser alterado', OLD.id, OLD.status
+                USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        v_plano_id := OLD.plano_id;
+    ELSE
+        v_plano_id := NEW.plano_id;
+    END IF;
+    SELECT status INTO v_status FROM planos_terapeuticos WHERE id = v_plano_id;
+    -- Plano fechado não muda. No plano vigente, os objetivos só mudam de
+    -- acompanhamento (status, data de alcance, visibilidade no portal e ordem);
+    -- o conteúdo do plano (descrição, critério, medida, estratégias...) só muda
+    -- em rascunho, ou seja, em uma nova versão.
+    IF v_status IN ('substituido', 'encerrado')
+       OR (v_status = 'vigente' AND NOT (
+               TG_TABLE_NAME = 'objetivos' AND TG_OP = 'UPDATE'
+               AND (to_jsonb(NEW) - ARRAY['status', 'alcancado_em', 'visivel_responsaveis', 'ordem', 'atualizado_em'])
+                 = (to_jsonb(OLD) - ARRAY['status', 'alcancado_em', 'visivel_responsaveis', 'ordem', 'atualizado_em']))) THEN
+        RAISE EXCEPTION 'Plano % não está em rascunho (status %): crie uma nova versão', v_plano_id, v_status
+            USING ERRCODE = 'check_violation';
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+-- Primeira versão de um objetivo: objetivo_base_id aponta para ele mesmo.
+CREATE FUNCTION definir_objetivo_base() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.objetivo_base_id := coalesce(NEW.objetivo_base_id, NEW.id);
+    RETURN NEW;
+END
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 11. Agenda
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE salas (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    nome           text NOT NULL CHECK (length(btrim(nome)) BETWEEN 1 AND 100),
+    ativa          boolean NOT NULL DEFAULT true,
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id)
+);
+CREATE UNIQUE INDEX salas_nome_unico_idx ON salas (clinica_id, lower(nome));
+
+CREATE TABLE disponibilidades (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id       uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    profissional_id  uuid NOT NULL,
+    dia_semana       smallint NOT NULL CHECK (dia_semana BETWEEN 0 AND 6),  -- 0 = domingo (EXTRACT(DOW))
+    hora_inicio      time NOT NULL,
+    hora_fim         time NOT NULL,
+    sala_id          uuid,
+    vigente_de       date NOT NULL DEFAULT current_date,
+    vigente_ate      date,
+    criado_em        timestamptz NOT NULL DEFAULT now(),
+    atualizado_em    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    FOREIGN KEY (clinica_id, sala_id) REFERENCES salas (clinica_id, id),
+    CHECK (hora_fim > hora_inicio),
+    CHECK (vigente_ate IS NULL OR vigente_ate >= vigente_de)
+);
+CREATE INDEX disponibilidades_profissional_idx ON disponibilidades (clinica_id, profissional_id, dia_semana);
+
+-- Recorrência semanal (o caso real das clínicas: "toda terça e quinta às 14h").
+-- As ocorrências são materializadas em agendamentos até gerada_ate; um job
+-- diário estende o horizonte.
+CREATE TABLE series_agendamento (
+    id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id             uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id             uuid NOT NULL,
+    profissional_id        uuid NOT NULL,
+    sala_id                uuid,
+    intervalo_semanas      smallint NOT NULL DEFAULT 1 CHECK (intervalo_semanas BETWEEN 1 AND 4),
+    dias_semana            smallint[] NOT NULL CHECK (cardinality(dias_semana) BETWEEN 1 AND 7
+                               AND dias_semana <@ ARRAY[0, 1, 2, 3, 4, 5, 6]::smallint[]),
+    hora_inicio            time NOT NULL,
+    duracao_minutos        smallint NOT NULL CHECK (duracao_minutos BETWEEN 15 AND 240),
+    data_inicio            date NOT NULL,
+    data_fim               date,
+    gerada_ate             date,
+    encerrada_em           timestamptz,
+    criado_por_usuario_id  uuid REFERENCES usuarios (id),
+    criado_em              timestamptz NOT NULL DEFAULT now(),
+    atualizado_em          timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    FOREIGN KEY (clinica_id, sala_id) REFERENCES salas (clinica_id, id),
+    CHECK (data_fim IS NULL OR data_fim >= data_inicio)
+);
+CREATE INDEX series_agendamento_horizonte_idx ON series_agendamento (gerada_ate) WHERE encerrada_em IS NULL;
+
+CREATE TABLE agendamentos (
+    id                         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id                 uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id                 uuid NOT NULL,
+    profissional_id            uuid NOT NULL,
+    sala_id                    uuid,
+    serie_id                   uuid,
+    inicio                     timestamptz NOT NULL,
+    fim                        timestamptz NOT NULL,
+    status                     text NOT NULL DEFAULT 'agendado' CHECK (status IN ('agendado', 'realizado', 'falta', 'cancelado')),
+    falta_justificada          boolean,
+    justificativa              text,
+    status_alterado_em         timestamptz,
+    status_alterado_por_usuario_id uuid REFERENCES usuarios (id),
+    criado_por_usuario_id      uuid REFERENCES usuarios (id),
+    criado_em                  timestamptz NOT NULL DEFAULT now(),
+    atualizado_em              timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, id, crianca_id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    FOREIGN KEY (clinica_id, sala_id) REFERENCES salas (clinica_id, id),
+    FOREIGN KEY (clinica_id, serie_id) REFERENCES series_agendamento (clinica_id, id),
+    CHECK (fim > inicio AND fim - inicio <= interval '8 hours'),
+    CHECK ((status = 'falta') = (falta_justificada IS NOT NULL)),
+    -- falta justificada e cancelamento exigem justificativa
+    CHECK (NOT (status = 'cancelado' OR falta_justificada) OR coalesce(length(btrim(justificativa)), 0) > 0)
+);
+CREATE INDEX agendamentos_profissional_inicio_idx ON agendamentos (clinica_id, profissional_id, inicio);
+CREATE INDEX agendamentos_crianca_inicio_idx ON agendamentos (clinica_id, crianca_id, inicio);
+CREATE INDEX agendamentos_sala_inicio_idx ON agendamentos (clinica_id, sala_id, inicio) WHERE sala_id IS NOT NULL;
+CREATE INDEX agendamentos_clinica_inicio_idx ON agendamentos (clinica_id, inicio, status);
+-- Job de materialização é idempotente: a mesma ocorrência não é criada duas vezes.
+CREATE UNIQUE INDEX agendamentos_serie_ocorrencia_idx ON agendamentos (clinica_id, serie_id, inicio) WHERE serie_id IS NOT NULL;
+
+-- -----------------------------------------------------------------------------
+-- 12. Sessões e evolução
+-- -----------------------------------------------------------------------------
+
+-- Registro clínico de um atendimento realizado. A presença fica no status do
+-- agendamento; a sessão só existe quando a criança foi atendida.
+CREATE TABLE sessoes (
+    id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id             uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    agendamento_id         uuid NOT NULL,
+    crianca_id             uuid NOT NULL,
+    profissional_id        uuid NOT NULL,
+    realizada_em           timestamptz NOT NULL,   -- cópia de agendamentos.inicio, para gráficos
+    atividades             text[] NOT NULL DEFAULT '{}',
+    observacoes_cifrado    bytea,
+    status                 text NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'finalizada', 'invalidada')),
+    finalizada_em          timestamptz,
+    invalidada_em          timestamptz,
+    motivo_invalidacao     text,
+    criado_por_usuario_id  uuid REFERENCES usuarios (id),
+    criado_em              timestamptz NOT NULL DEFAULT now(),
+    atualizado_em          timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, id, crianca_id),
+    UNIQUE (clinica_id, agendamento_id),     -- uma sessão por agendamento (idempotência natural)
+    FOREIGN KEY (clinica_id, agendamento_id, crianca_id) REFERENCES agendamentos (clinica_id, id, crianca_id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    CHECK (status = 'rascunho' OR finalizada_em IS NOT NULL),
+    CHECK ((status = 'invalidada') = (invalidada_em IS NOT NULL)),
+    CHECK (status <> 'invalidada' OR coalesce(length(btrim(motivo_invalidacao)), 0) > 0)
+);
+CREATE INDEX sessoes_crianca_data_idx ON sessoes (clinica_id, crianca_id, realizada_em) WHERE status = 'finalizada';
+CREATE INDEX sessoes_profissional_status_idx ON sessoes (clinica_id, profissional_id, status);
+
+-- Uma medida por objetivo trabalhado na sessão.
+CREATE TABLE sessao_objetivos (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    sessao_id      uuid NOT NULL,
+    crianca_id     uuid NOT NULL,
+    objetivo_id    uuid NOT NULL,
+    valor          numeric(7, 2) NOT NULL,
+    acertos        integer,
+    tentativas     integer,
+    observacao     text CHECK (length(observacao) <= 500),
+    criado_em      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, sessao_id, objetivo_id),
+    -- sessão e objetivo precisam ser da MESMA criança (garantido pelas FKs compostas)
+    FOREIGN KEY (clinica_id, sessao_id, crianca_id) REFERENCES sessoes (clinica_id, id, crianca_id),
+    FOREIGN KEY (clinica_id, objetivo_id, crianca_id) REFERENCES objetivos (clinica_id, id, crianca_id),
+    CHECK ((acertos IS NULL) = (tentativas IS NULL)),
+    CHECK (tentativas IS NULL OR (tentativas > 0 AND acertos BETWEEN 0 AND tentativas))
+);
+CREATE INDEX sessao_objetivos_objetivo_idx ON sessao_objetivos (clinica_id, objetivo_id);
+
+-- O valor precisa respeitar o tipo de medida definido no objetivo.
+CREATE FUNCTION validar_medida_sessao() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    o objetivos%ROWTYPE;
+BEGIN
+    SELECT * INTO o FROM objetivos WHERE id = NEW.objetivo_id;
+    IF o.tipo_medida = 'escala' AND (NEW.valor < o.escala_min OR NEW.valor > o.escala_max) THEN
+        RAISE EXCEPTION 'Valor % fora da escala %..% do objetivo', NEW.valor, o.escala_min, o.escala_max
+            USING ERRCODE = 'check_violation';
+    ELSIF o.tipo_medida = 'percentual' AND (NEW.valor < 0 OR NEW.valor > 100) THEN
+        RAISE EXCEPTION 'Percentual % fora do intervalo 0..100', NEW.valor USING ERRCODE = 'check_violation';
+    ELSIF o.tipo_medida = 'frequencia' AND (NEW.valor < 0 OR NEW.valor <> trunc(NEW.valor)) THEN
+        RAISE EXCEPTION 'Frequência deve ser um inteiro não negativo (recebido %)', NEW.valor USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.tentativas IS NOT NULL AND o.tipo_medida <> 'percentual' THEN
+        RAISE EXCEPTION 'Acertos/tentativas só se aplicam a objetivos percentuais' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TABLE observacoes_profissionais (
+    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id          uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id          uuid NOT NULL,
+    profissional_id     uuid NOT NULL,
+    data_referencia     date NOT NULL DEFAULT current_date,
+    texto_cifrado       bytea NOT NULL,
+    invalidada_em       timestamptz,
+    motivo_invalidacao  text,
+    criado_em           timestamptz NOT NULL DEFAULT now(),
+    atualizado_em       timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    CHECK ((invalidada_em IS NULL) = (motivo_invalidacao IS NULL))
+);
+CREATE INDEX observacoes_profissionais_crianca_idx ON observacoes_profissionais (clinica_id, crianca_id, data_referencia);
+
+-- -----------------------------------------------------------------------------
+-- 13. Família e portal
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE observacoes_responsaveis (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id       uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id       uuid NOT NULL,
+    responsavel_id   uuid NOT NULL,
+    data_referencia  date NOT NULL DEFAULT current_date,
+    texto_cifrado    bytea NOT NULL,
+    removida_em      timestamptz,   -- o responsável pode retirar; a linha é retida
+    criado_em        timestamptz NOT NULL DEFAULT now(),
+    atualizado_em    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id, responsavel_id) REFERENCES crianca_responsavel (clinica_id, crianca_id, responsavel_id)
+);
+CREATE INDEX observacoes_responsaveis_crianca_idx ON observacoes_responsaveis (clinica_id, crianca_id, data_referencia)
+    WHERE removida_em IS NULL;
+
+CREATE TABLE atividades_casa (
+    id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id           uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id           uuid NOT NULL,
+    profissional_id      uuid NOT NULL,
+    objetivo_id          uuid,
+    titulo               text NOT NULL CHECK (length(btrim(titulo)) BETWEEN 2 AND 200),
+    instrucoes           text NOT NULL CHECK (length(btrim(instrucoes)) BETWEEN 2 AND 5000),
+    frequencia_sugerida  text,
+    material_documento_id uuid,
+    status               text NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'publicada', 'encerrada')),
+    publicada_em         timestamptz,
+    encerrada_em         timestamptz,
+    criado_em            timestamptz NOT NULL DEFAULT now(),
+    atualizado_em        timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, profissional_id) REFERENCES profissionais (clinica_id, id),
+    FOREIGN KEY (clinica_id, objetivo_id, crianca_id) REFERENCES objetivos (clinica_id, id, crianca_id),
+    FOREIGN KEY (clinica_id, material_documento_id) REFERENCES documentos (clinica_id, id),
+    CHECK (status = 'rascunho' OR publicada_em IS NOT NULL),
+    CHECK ((status = 'encerrada') = (encerrada_em IS NOT NULL))
+);
+CREATE INDEX atividades_casa_crianca_idx ON atividades_casa (clinica_id, crianca_id, status);
+
+CREATE TABLE comunicados (
+    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id          uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    autor_usuario_id    uuid NOT NULL REFERENCES usuarios (id),
+    titulo              text NOT NULL CHECK (length(btrim(titulo)) BETWEEN 2 AND 200),
+    corpo               text NOT NULL CHECK (length(btrim(corpo)) BETWEEN 2 AND 10000),
+    alcance             text NOT NULL CHECK (alcance IN ('todos_responsaveis', 'criancas_selecionadas')),
+    publicado_em        timestamptz,
+    criado_em           timestamptz NOT NULL DEFAULT now(),
+    atualizado_em       timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id)
+);
+CREATE INDEX comunicados_clinica_idx ON comunicados (clinica_id, publicado_em DESC);
+
+-- Destinatários materializados na publicação: guarda quem recebeu e quando leu.
+CREATE TABLE comunicado_destinatarios (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id      uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    comunicado_id   uuid NOT NULL,
+    responsavel_id  uuid NOT NULL,
+    crianca_id      uuid,
+    lido_em         timestamptz,
+    criado_em       timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    UNIQUE (clinica_id, comunicado_id, responsavel_id),
+    FOREIGN KEY (clinica_id, comunicado_id) REFERENCES comunicados (clinica_id, id),
+    FOREIGN KEY (clinica_id, responsavel_id) REFERENCES responsaveis (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id)
+);
+CREATE INDEX comunicado_destinatarios_responsavel_idx ON comunicado_destinatarios (clinica_id, responsavel_id, lido_em);
+
+-- -----------------------------------------------------------------------------
+-- 14. Relatórios de evolução
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE relatorios (
+    id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id              uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id              uuid NOT NULL,
+    autor_profissional_id   uuid NOT NULL,
+    titulo                  text NOT NULL CHECK (length(btrim(titulo)) BETWEEN 2 AND 200),
+    periodo_inicio          date NOT NULL,
+    periodo_fim             date NOT NULL,
+    comparacao_inicio       date,
+    comparacao_fim          date,
+    -- Documento montado pelo profissional (seções, objetivos escolhidos, textos),
+    -- serializado em JSON e cifrado na aplicação. Congelado ao finalizar.
+    conteudo_cifrado        bytea,
+    status                  text NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'finalizado', 'liberado_responsaveis')),
+    finalizado_em           timestamptz,
+    liberado_em             timestamptz,
+    liberado_por_usuario_id uuid REFERENCES usuarios (id),
+    documento_id            uuid,    -- PDF gerado pelo worker
+    criado_em               timestamptz NOT NULL DEFAULT now(),
+    atualizado_em           timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, autor_profissional_id) REFERENCES profissionais (clinica_id, id),
+    FOREIGN KEY (clinica_id, documento_id) REFERENCES documentos (clinica_id, id),
+    CHECK (periodo_fim >= periodo_inicio),
+    CHECK ((comparacao_inicio IS NULL) = (comparacao_fim IS NULL)),
+    CHECK (comparacao_fim IS NULL OR comparacao_fim >= comparacao_inicio),
+    CHECK (status = 'rascunho' OR (finalizado_em IS NOT NULL AND conteudo_cifrado IS NOT NULL)),
+    CHECK ((status = 'liberado_responsaveis') = (liberado_em IS NOT NULL)),
+    CHECK (status <> 'liberado_responsaveis' OR (documento_id IS NOT NULL AND liberado_por_usuario_id IS NOT NULL))
+);
+CREATE INDEX relatorios_crianca_idx ON relatorios (clinica_id, crianca_id, status, periodo_fim DESC);
+
+-- -----------------------------------------------------------------------------
+-- 15. Direitos do titular, idempotência
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE solicitacoes_titular (
+    id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id               uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id               uuid NOT NULL,
+    responsavel_id           uuid NOT NULL,
+    tipo                     text NOT NULL CHECK (tipo IN ('confirmacao_e_acesso', 'correcao', 'portabilidade',
+                                 'informacao_compartilhamento', 'revogacao_consentimento', 'eliminacao')),
+    descricao                text,
+    status                   text NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta', 'em_andamento', 'atendida', 'negada')),
+    prazo_resposta           date NOT NULL,
+    resposta                 text,
+    documento_id             uuid,    -- pacote de exportação, quando houver
+    atendida_por_usuario_id  uuid REFERENCES usuarios (id),
+    concluida_em             timestamptz,
+    criado_em                timestamptz NOT NULL DEFAULT now(),
+    atualizado_em            timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id, responsavel_id) REFERENCES crianca_responsavel (clinica_id, crianca_id, responsavel_id),
+    FOREIGN KEY (clinica_id, documento_id) REFERENCES documentos (clinica_id, id),
+    CHECK ((status IN ('atendida', 'negada')) = (concluida_em IS NOT NULL)),
+    CHECK (status <> 'negada' OR coalesce(length(btrim(resposta)), 0) > 0)
+);
+CREATE INDEX solicitacoes_titular_status_idx ON solicitacoes_titular (clinica_id, status, prazo_resposta);
+
+-- Cabeçalho Idempotency-Key: repetir o mesmo POST devolve a mesma resposta.
+CREATE TABLE chaves_idempotencia (
+    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id        uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    usuario_id        uuid NOT NULL REFERENCES usuarios (id),
+    chave             text NOT NULL CHECK (length(chave) BETWEEN 8 AND 128),
+    rota              text NOT NULL,             -- ex.: 'POST /v1/sessoes'
+    hash_requisicao   bytea NOT NULL CHECK (length(hash_requisicao) = 32),
+    status_resposta   smallint,
+    corpo_resposta    jsonb,
+    criado_em         timestamptz NOT NULL DEFAULT now(),
+    expira_em         timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+    UNIQUE (clinica_id, usuario_id, chave)
+);
+CREATE INDEX chaves_idempotencia_expiracao_idx ON chaves_idempotencia (expira_em);
+
+-- -----------------------------------------------------------------------------
+-- 16. Auditoria e histórico (somente inclusão)
+-- -----------------------------------------------------------------------------
+
+-- Quem fez o quê, quando, de onde, em qual clínica. Inclui LEITURA de dado clínico.
+-- Sem FK para usuarios/clinicas: o registro sobrevive à anonimização dos titulares.
+CREATE TABLE auditoria (
+    id                    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ocorrido_em           timestamptz NOT NULL DEFAULT now(),
+    clinica_id            uuid,          -- nula em eventos da plataforma e de login sem clínica
+    usuario_id            uuid,
+    perfil                text,
+    operador_plataforma   boolean NOT NULL DEFAULT false,
+    acao                  text NOT NULL CHECK (acao ~ '^[a-z_]+(\.[a-z_]+)+$'),   -- ex.: crianca.perfil.ler
+    recurso_tipo          text,
+    recurso_id            uuid,
+    crianca_id            uuid,          -- responde "quem acessou os dados desta criança?"
+    resultado             text NOT NULL CHECK (resultado IN ('sucesso', 'negado', 'erro')),
+    ip                    inet,
+    user_agent            text,
+    request_id            uuid,
+    detalhes              jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(detalhes) = 'object')
+);
+CREATE INDEX auditoria_clinica_data_idx ON auditoria (clinica_id, ocorrido_em DESC);
+CREATE INDEX auditoria_crianca_idx ON auditoria (clinica_id, crianca_id, ocorrido_em DESC) WHERE crianca_id IS NOT NULL;
+CREATE INDEX auditoria_usuario_idx ON auditoria (usuario_id, ocorrido_em DESC);
+CREATE INDEX auditoria_data_brin_idx ON auditoria USING brin (ocorrido_em);
+
+-- Alterações campo a campo, gravadas por gatilho (a aplicação não consegue "esquecer").
+CREATE TABLE historico_alteracoes (
+    id                       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    clinica_id               uuid NOT NULL,
+    tabela                   text NOT NULL,
+    registro_id              uuid NOT NULL,
+    operacao                 text NOT NULL CHECK (operacao IN ('INSERT', 'UPDATE', 'DELETE')),
+    alterado_por_usuario_id  uuid,
+    alterado_em              timestamptz NOT NULL DEFAULT now(),
+    request_id               uuid,
+    alteracoes               jsonb NOT NULL
+);
+CREATE INDEX historico_registro_idx ON historico_alteracoes (clinica_id, tabela, registro_id, alterado_em);
+CREATE INDEX historico_data_brin_idx ON historico_alteracoes USING brin (alterado_em);
+
+-- -----------------------------------------------------------------------------
+-- 17. Fase 2: sugestões da IA (tabela pronta, sem uso no MVP)
+-- -----------------------------------------------------------------------------
+-- Toda sugestão nasce 'pendente' e só vira conteúdo clínico quando um
+-- profissional aceita ou edita. Descartar exige motivo. Tudo fica registrado.
+CREATE TABLE ia_sugestoes (
+    id                             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id                     uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    crianca_id                     uuid NOT NULL,
+    tipo                           text NOT NULL CHECK (tipo IN ('resumo_evolucao', 'tendencia', 'rascunho_relatorio',
+                                       'objetivo_reavaliar', 'consolidacao_multidisciplinar')),
+    solicitado_por_usuario_id      uuid NOT NULL REFERENCES usuarios (id),
+    -- ids dos registros usados como entrada (não o conteúdo), para rastrear a origem
+    referencias_entrada            jsonb NOT NULL CHECK (jsonb_typeof(referencias_entrada) = 'object'),
+    provedor                       text NOT NULL,
+    modelo                         text NOT NULL,
+    versao_prompt                  text NOT NULL,
+    conteudo_sugerido_cifrado      bytea NOT NULL,
+    status                         text NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'aceita', 'editada', 'descartada')),
+    decidido_por_profissional_id   uuid,
+    decidido_em                    timestamptz,
+    conteudo_final_cifrado         bytea,
+    motivo_descarte                text,
+    destino_tipo                   text,      -- onde o conteúdo aceito foi usado, ex.: 'relatorio'
+    destino_id                     uuid,
+    criado_em                      timestamptz NOT NULL DEFAULT now(),
+    atualizado_em                  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id),
+    FOREIGN KEY (clinica_id, decidido_por_profissional_id) REFERENCES profissionais (clinica_id, id),
+    CHECK ((status = 'pendente') = (decidido_em IS NULL)),
+    CHECK ((status = 'pendente') = (decidido_por_profissional_id IS NULL)),
+    CHECK ((status = 'editada') = (conteudo_final_cifrado IS NOT NULL)),
+    CHECK ((status = 'descartada') = (motivo_descarte IS NOT NULL))
+);
+CREATE INDEX ia_sugestoes_crianca_idx ON ia_sugestoes (clinica_id, crianca_id, status);

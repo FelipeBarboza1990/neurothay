@@ -3,6 +3,11 @@
 -- =============================================================================
 -- Documento de planejamento (Fase 0). Explicação completa em docs/06_banco_de_dados.md.
 --
+-- Desde a etapa 2, a fonte da verdade do banco são as migrações Alembic em
+-- backend/migrations. A migração 0001 executa trechos literais deste arquivo
+-- (backend/migrations/sql/0001), então ele descreve exatamente o banco da 0001;
+-- mudanças posteriores entram como migrações novas, não aqui.
+--
 -- Como executar (banco vazio, usuário com permissão para criar papéis):
 --   psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/schema.sql
 --
