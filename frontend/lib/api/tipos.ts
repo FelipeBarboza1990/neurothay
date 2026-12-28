@@ -24,6 +24,16 @@ export type Diagnostico = Esquemas["Diagnostico"];
 export type ItemPerfil = Esquemas["ItemPerfil"];
 export type TipoItemPerfil = ItemPerfil["tipo"];
 export type FonteInformacao = Esquemas["FonteInformacao"];
+export type ClinicaEntrada = Esquemas["ClinicaEntrada"];
+export type Sala = Esquemas["Sala"];
+export type ProfissionalEntrada = Esquemas["ProfissionalEntrada"];
+export type Profissao = Esquemas["Profissao"];
+export type Disponibilidade = Esquemas["Disponibilidade"];
+export type Agendamento = Esquemas["Agendamento"];
+export type StatusAgendamento = Esquemas["StatusAgendamento"];
+export type SerieAgendamentoCriada = Esquemas["SerieAgendamentoCriada"];
+export type Indicadores = Esquemas["Indicadores"];
+export type MeuDia = Esquemas["MeuDia"];
 
 export type Metodo = "get" | "post" | "put" | "patch" | "delete";
 

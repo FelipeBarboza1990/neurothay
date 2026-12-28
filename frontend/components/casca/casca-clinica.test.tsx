@@ -57,7 +57,11 @@ describe("CascaClinica", () => {
     );
     expect(within(menu).getByRole("link", { name: "Configurações" })).toHaveAttribute(
       "href",
-      "/configuracoes/termos",
+      "/configuracoes",
+    );
+    expect(within(menu).getByRole("link", { name: "Profissionais" })).toHaveAttribute(
+      "href",
+      "/profissionais",
     );
     expect(within(menu).getByText("Relatórios").parentElement).toHaveTextContent(
       "Relatóriosem breve",
@@ -76,6 +80,7 @@ describe("CascaClinica", () => {
       "Minha agenda",
       "Minhas crianças",
       "Registrar sessãoem breve",
+      "Profissionais",
       "Fundação",
     ]);
   });
