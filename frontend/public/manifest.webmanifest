@@ -1,0 +1,12 @@
+{
+  "name": "NeuroThay · Portal dos responsáveis",
+  "short_name": "NeuroThay",
+  "description": "Acompanhamento da criança pela família.",
+  "lang": "pt-BR",
+  "start_url": "/portal",
+  "scope": "/portal",
+  "display": "standalone",
+  "background_color": "#f5f4f0",
+  "theme_color": "#2b6776",
+  "icons": [{ "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

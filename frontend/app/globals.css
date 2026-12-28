@@ -1,0 +1,142 @@
+/* Design system do NeuroThay, portado de prototipo/assets/estilo.css.
+   Paleta calma: neutros quentes + um acento azul-petróleo; vermelho só para erro real.
+   Os tokens ficam em variáveis CSS (:root) e são expostos ao Tailwind por @theme.
+   Os pares de cor de texto passam em WCAG 2.1 AA (4,5:1); ver tests/contraste.test.ts. */
+@import "tailwindcss";
+
+:root {
+  --fundo: #f5f4f0;
+  --superficie: #ffffff;
+  --superficie-2: #faf9f6;
+  --borda: #e2dfd8;
+  --borda-forte: #8f8a80;
+  --texto: #1e2a2f;
+  --texto-suave: #4f5b63;
+  --acento: #2b6776;
+  --acento-forte: #1d4f5c;
+  --acento-suave: #e3eff0;
+  --foco: #0b5cad;
+  --ok: #2a6448;
+  --ok-suave: #e3f1e8;
+  --atencao: #85460a;
+  --atencao-suave: #fcecd8;
+  --info: #35527c;
+  --info-suave: #e6ecf5;
+  --neutro-suave: #eeece7;
+  --erro: #a12c2c;
+  --erro-suave: #fbe7e5;
+  --sobre-acento: #ffffff;
+  --raio: 14px;
+  --raio-p: 10px;
+  --sombra: 0 1px 2px rgba(30, 42, 47, 0.05);
+  --sombra-gaveta: 0 0 0 100vmax rgba(30, 42, 47, 0.35);
+  --fonte: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+
+/* Só as cores do design system: nada da paleta padrão do Tailwind. */
+@theme {
+  --color-*: initial;
+  --breakpoint-desktop: 60.0625rem; /* 961px: abaixo disso, casca de celular */
+}
+
+@theme inline {
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-borda: var(--borda);
+  --color-borda-forte: var(--borda-forte);
+  --color-texto: var(--texto);
+  --color-texto-suave: var(--texto-suave);
+  --color-acento: var(--acento);
+  --color-acento-forte: var(--acento-forte);
+  --color-acento-suave: var(--acento-suave);
+  --color-foco: var(--foco);
+  --color-ok: var(--ok);
+  --color-ok-suave: var(--ok-suave);
+  --color-atencao: var(--atencao);
+  --color-atencao-suave: var(--atencao-suave);
+  --color-info: var(--info);
+  --color-info-suave: var(--info-suave);
+  --color-neutro-suave: var(--neutro-suave);
+  --color-erro: var(--erro);
+  --color-erro-suave: var(--erro-suave);
+  --color-sobre-acento: var(--sobre-acento);
+
+  --radius-cartao: var(--raio);
+  --radius-controle: var(--raio-p);
+  --shadow-cartao: var(--sombra);
+  --shadow-gaveta: var(--sombra-gaveta);
+  --font-sans: var(--fonte);
+  --font-weight-forte: 650;
+
+  /* Base de 17px no corpo; os demais tamanhos seguem o protótipo. */
+  --text-corpo: 1.0625rem;
+  --text-corpo--line-height: 1.55;
+  --text-botao: 1rem;
+  --text-botao--line-height: 1.2;
+  --text-pequeno: 0.9375rem;
+  --text-mini: 0.875rem;
+  --text-barra: 0.8125rem;
+  --text-marca: 1.375rem;
+  --text-titulo: 1.75rem;
+  --text-titulo--line-height: 1.25;
+  --text-subtitulo: 1.25rem;
+  --text-subtitulo--line-height: 1.25;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--fonte);
+    font-size: 1.0625rem; /* 17px */
+    line-height: 1.55;
+    color: var(--texto);
+    background: var(--fundo);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    line-height: 1.25;
+    font-weight: 650;
+  }
+  h1 {
+    font-size: 1.75rem;
+  }
+  h2 {
+    font-size: 1.25rem;
+  }
+  h3 {
+    font-size: 1.0625rem;
+  }
+
+  a {
+    color: var(--acento-forte);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  a:hover {
+    color: var(--texto);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--foco);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
