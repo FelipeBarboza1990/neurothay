@@ -16,7 +16,8 @@ class Config(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="NEUROTHAY_", frozen=True, extra="ignore")
 
     ambiente: Ambiente = "local"
-    # URL completa do SQLAlchemy, por exemplo postgresql+psycopg://usuario:senha@host:5432/banco.
+    # URL do SQLAlchemy do login da API (membro de neurothay_app, nunca o dono do esquema), ex.:
+    # postgresql+psycopg://neurothay_api:senha@host:5432/neurothay.
     banco_url: SecretStr
     # Limite, em segundos, para conectar e responder à checagem de prontidão.
     banco_timeout: float = Field(default=3.0, gt=0, le=30)
