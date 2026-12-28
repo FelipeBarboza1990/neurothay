@@ -1,0 +1,54 @@
+# Segredos: nunca versionar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+
+# Dados reais ou exportados: nunca versionar (use apenas seeds fictícios)
+dados_reais/
+exports/
+*.dump
+*.backup
+*.sql.gz
+uploads/
+storage/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.vercel/
+
+# Docker / infraestrutura local
+.docker-data/
+minio-data/
+pgdata/
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
