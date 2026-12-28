@@ -19,6 +19,7 @@ from pydantic import SecretStr
 from neurothay import chaves, totp
 from neurothay.modulos.identidade import emails
 from neurothay.nucleo import email as modulo_email
+from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.erros import ErroAplicacao
 from neurothay.nucleo.fila import conninfo, criar_app_fila
 from neurothay.nucleo.limites import Limitador, LimiteMemoria, LimiteRedis, Regra
@@ -328,10 +329,15 @@ def test_cli_chaves_gera_pem_e_chave_totp(
     saida = capsys.readouterr().out
     pem = (tmp_path / "jwt-ed25519.pem").read_text(encoding="ascii")
     assert pem.startswith("-----BEGIN PRIVATE KEY-----")
-    linha_jwt, linha_totp = saida.strip().splitlines()
+    linha_jwt, linha_totp, linha_campos = saida.strip().splitlines()
     valor_jwt = linha_jwt.split("=", 1)[1].strip('"')
     valor_totp = linha_totp.split("=", 1)[1]
-    config = nova_config(jwt_chave_privada=SecretStr(valor_jwt), chave_totp=SecretStr(valor_totp))
+    config = nova_config(
+        jwt_chave_privada=SecretStr(valor_jwt),
+        chave_totp=SecretStr(valor_totp),
+        chave_campos=SecretStr(linha_campos.split("=", 1)[1]),
+    )
     AssinadorJwt.da_config(config)
     CifraTotp.da_config(config)
+    CifraCampos.da_config(config)
     assert chaves.main([str(tmp_path)]) == 2  # não sobrescreve

@@ -34,6 +34,9 @@ export function ehPerfilSessao(valor: unknown): valor is PerfilSessao {
 const PERFIS_POR_ROTA: readonly (readonly [string, readonly PerfilSessao[]])[] = [
   ["/", ["gestor"]],
   ["/equipe", ["gestor"]],
+  ["/pacientes", PERFIS_EQUIPE],
+  ["/criancas", PERFIS_EQUIPE],
+  ["/configuracoes", ["gestor"]],
   ["/agenda", PERFIS_EQUIPE],
   ["/meu-dia", ["profissional"]],
   ["/fundacao", PERFIS_EQUIPE],

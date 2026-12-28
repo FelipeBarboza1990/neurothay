@@ -4,9 +4,10 @@ Cria, na pasta (padrão ``.chaves/``, fora do Git por ``*.pem``), a chave Ed2551
 os access tokens (``jwt-ed25519.pem``) e imprime as linhas para o ``.env``:
 
 * ``NEUROTHAY_JWT_CHAVE_PRIVADA``: o PEM (com as quebras de linha como ``\\n``);
-* ``NEUROTHAY_CHAVE_TOTP``: 32 bytes aleatórios em base64.
+* ``NEUROTHAY_CHAVE_TOTP``: 32 bytes aleatórios em base64;
+* ``NEUROTHAY_CHAVE_CAMPOS``: 32 bytes aleatórios em base64 (cifra de campos por clínica).
 
-Em homologação e produção as duas vêm do Secrets Manager; nunca reutilize as de
+Em homologação e produção elas vêm do Secrets Manager; nunca reutilize as de
 desenvolvimento.
 """
 
@@ -34,6 +35,9 @@ def main(argumentos: list[str] | None = None) -> int:
     pem_linha = pem.strip().replace("\n", "\\n")
     sys.stdout.write(f'NEUROTHAY_JWT_CHAVE_PRIVADA="{pem_linha}"\n')
     sys.stdout.write(f"NEUROTHAY_CHAVE_TOTP={base64.b64encode(secrets.token_bytes(32)).decode()}\n")
+    sys.stdout.write(
+        f"NEUROTHAY_CHAVE_CAMPOS={base64.b64encode(secrets.token_bytes(32)).decode()}\n"
+    )
     sys.stderr.write(f"chave gravada em {arquivo}\n")
     return 0
 

@@ -962,7 +962,7 @@ paths:
       tags: [Crianças]
       operationId: listarCriancas
       summary: Lista crianças
-      description: Para o perfil Profissional, devolve só as crianças da sua equipe.
+      description: Para o perfil Profissional, devolve só as crianças da sua equipe. Crianças arquivadas não entram na lista.
       x-perfis: [gestor, recepcao, profissional]
       x-regra-equipe: true
       parameters:
@@ -1025,6 +1025,8 @@ paths:
       responses:
         '200':
           description: Criança
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Crianca' }
@@ -1046,6 +1048,8 @@ paths:
       responses:
         '200':
           description: Atualizada
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Crianca' }
@@ -1303,6 +1307,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Consentimento' }
+        '409': { $ref: '#/components/responses/Conflito' }
         '4XX': { $ref: '#/components/responses/Erro' }
 
   # ---------------------------------------------------------------------------
@@ -1345,6 +1350,8 @@ paths:
       responses:
         '200':
           description: Salvo
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PerfilClinico' }
@@ -3750,11 +3757,17 @@ components:
       type: object
       properties:
         nivel_suporte: { type: [integer, 'null'], minimum: 1, maximum: 3 }
-        nivel_suporte_fonte: { $ref: '#/components/schemas/FonteInformacao' }
+        nivel_suporte_fonte:
+          anyOf:
+            - $ref: '#/components/schemas/FonteInformacao'
+            - type: 'null'
         comunicacao_tipo: { type: [string, 'null'], enum: [verbal, nao_verbal, null] }
         comunicacao_descricao: { type: [string, 'null'] }
         recursos_comunicacao: { type: array, items: { type: string }, examples: [[CAA, gestos]] }
-        historico_desenvolvimento: { $ref: '#/components/schemas/HistoricoDesenvolvimento' }
+        historico_desenvolvimento:
+          anyOf:
+            - $ref: '#/components/schemas/HistoricoDesenvolvimento'
+            - type: 'null'
     HistoricoDesenvolvimento:
       type: object
       description: Documento livre e estruturado da anamnese; validado pela API e guardado cifrado.
@@ -3828,12 +3841,15 @@ components:
         comunicacao_tipo: { type: [string, 'null'] }
         comunicacao_descricao: { type: [string, 'null'] }
         recursos_comunicacao: { type: array, items: { type: string } }
-        historico_desenvolvimento: { $ref: '#/components/schemas/HistoricoDesenvolvimento' }
+        historico_desenvolvimento:
+          anyOf:
+            - $ref: '#/components/schemas/HistoricoDesenvolvimento'
+            - type: 'null'
         diagnosticos: { type: array, items: { $ref: '#/components/schemas/Diagnostico' } }
         sensibilidades: { type: array, items: { $ref: '#/components/schemas/ItemPerfil' } }
         interesses: { type: array, items: { $ref: '#/components/schemas/ItemPerfil' } }
         necessidades_adaptacao: { type: array, items: { $ref: '#/components/schemas/ItemPerfil' } }
-        atualizado_em: { $ref: '#/components/schemas/DataHora' }
+        atualizado_em: { type: [string, 'null'], format: date-time, description: Nulo enquanto o perfil não foi salvo }
 
     # ---- Plano terapêutico ----
     PlanoResumo:

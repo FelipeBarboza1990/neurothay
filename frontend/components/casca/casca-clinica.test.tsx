@@ -51,9 +51,16 @@ describe("CascaClinica", () => {
       "page",
     );
     expect(within(menu).getByRole("link", { name: "Equipe" })).toHaveAttribute("href", "/equipe");
-    expect(within(menu).queryByRole("link", { name: /Pacientes/ })).not.toBeInTheDocument();
-    expect(within(menu).getByText("Pacientes").parentElement).toHaveTextContent(
-      "Pacientesem breve",
+    expect(within(menu).getByRole("link", { name: "Pacientes" })).toHaveAttribute(
+      "href",
+      "/pacientes",
+    );
+    expect(within(menu).getByRole("link", { name: "Configurações" })).toHaveAttribute(
+      "href",
+      "/configuracoes/termos",
+    );
+    expect(within(menu).getByText("Relatórios").parentElement).toHaveTextContent(
+      "Relatóriosem breve",
     );
   });
 
@@ -67,7 +74,7 @@ describe("CascaClinica", () => {
     expect(rotulos).toEqual([
       "Meu dia",
       "Minha agenda",
-      "Minhas criançasem breve",
+      "Minhas crianças",
       "Registrar sessãoem breve",
       "Fundação",
     ]);

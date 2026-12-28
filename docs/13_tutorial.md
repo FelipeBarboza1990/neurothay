@@ -1,10 +1,10 @@
 # 13. Tutorial: como usar o NeuroThay
 
-Este guia mostra como ligar o NeuroThay no seu computador e usar tudo o que já está pronto: o login com verificação em duas etapas, os perfis de acesso, a gestão da equipe da clínica e o painel da plataforma. **Todos os dados são fictícios.**
+Este guia mostra como ligar o NeuroThay no seu computador e usar tudo o que já está pronto: o login com verificação em duas etapas, os perfis de acesso, a gestão da equipe e das clínicas, e o cadastro da criança, com perfil, família, consentimentos e equipe. **Todos os dados são fictícios.**
 
 > **Duas coisas diferentes com o mesmo nome:**
 > - O **protótipo online** (https://felipebarboza1990.github.io/neurothay/) mostra todas as telas planejadas, com dados de mentira e um login simulado. Serve para apresentar a ideia.
-> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 3). As telas que ainda não existem aparecem como "em breve".
+> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 4). As telas que ainda não existem aparecem como "em breve".
 
 ## 1. Ligar o sistema
 
@@ -83,7 +83,7 @@ Cada código só vale **uma vez**. Para entrar de novo com o mesmo usuário no m
 ### 4.1 Entrar como gestora e cuidar da equipe
 1. Entre com `renata@clinica-alfa.example`, a senha e o código.
 2. Clique em **Equipe** no menu.
-3. **Convidar:** informe o e-mail e o perfil e clique em **Enviar convite**. Para convidar um profissional ou um responsável, o cadastro dele na clínica precisa existir antes; o campo pede esse identificador. O convite aparece em **Convites pendentes**, onde também pode ser **revogado**.
+3. **Convidar:** informe o e-mail e o perfil e clique em **Enviar convite**. Para convidar um profissional, escolha o nome dele na lista: o cadastro do profissional na clínica precisa existir antes. Para convidar um responsável, use a aba **Família** do perfil da criança (seção 4.8). O convite aparece em **Convites pendentes**, onde também pode ser **revogado**.
 4. **Suspender** um funcionário corta o acesso dele **na hora**, mesmo que ele esteja com o sistema aberto. **Reativar** devolve o acesso.
 
 ### 4.2 Aceitar um convite
@@ -109,6 +109,31 @@ Entre com `mariana@clinica-alfa.example` e a senha, sem código. Ela vê o porta
 ### 4.7 Esqueci minha senha
 Na tela de login, clique em **Esqueci minha senha** e informe o e-mail. O link de redefinição aparece na janela **worker** (ou no Mailpit). A resposta na tela é sempre a mesma, exista ou não o e-mail; isso impede alguém de descobrir quem tem conta.
 
+### 4.8 Cadastrar uma criança (recepção ou gestora)
+1. Entre como `lia@clinica-alfa.example` (recepção) e clique em **Pacientes**.
+2. **Nova criança:** preencha os dados pessoais e salve. O perfil dela abre em seguida.
+3. Na aba **Família**:
+   - **Inclua um responsável** e marque se ele é o **representante legal** e se pode acessar o **portal**.
+   - Com o responsável cadastrado, use **Convidar para o portal**. O link aparece na janela **worker**.
+4. Na aba **Equipe** (gestora), clique em **Incluir profissional**, busque pelo nome ou pela profissão e escolha da lista.
+5. A recepção e a gestora veem **só os dados administrativos**. Nenhuma informação clínica aparece para elas, nem por trás da tela.
+
+### 4.9 Perfil clínico (profissional da equipe)
+1. Entre como `bruno@clinica-alfa.example` e abra **Pacientes** e depois **Lucas F.**
+2. No topo fica fixo o **alerta sensorial** e o "**O que ajuda**", como no protótipo.
+3. Em **Visão geral**, edite o perfil clínico:
+   - diagnósticos, com a fonte (informado pelo responsável ou registrado por profissional);
+   - nível de suporte, comunicação, sensibilidades sensoriais, interesses, adaptações e histórico de desenvolvimento.
+4. Se outra pessoa salvou o perfil enquanto você editava, o sistema avisa em vez de apagar a mudança dela.
+5. **Teste de bloqueio:** com um profissional **fora da equipe** de uma criança, o perfil mostra "Sem acesso a esta criança".
+
+### 4.10 Termos e consentimentos
+1. **Termos (gestora):** em **Configurações** e depois **Termos**, publique uma nova versão de um termo de consentimento. A versão anterior passa a aparecer como substituída.
+2. **Consentimentos (aba da criança):** mostra quais termos cada responsável aceitou. É possível **revogar** em nome do representante legal, informando o motivo.
+3. **Registrar um consentimento novo ainda está desabilitado.** A lei pede o **termo assinado digitalizado** como prova, e o envio de documentos chega numa próxima etapa. No portal, o aceite eletrônico pelos pais vem na etapa 7. As crianças de demonstração já têm consentimento registrado.
+
+Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: quem tiver acesso direto ao banco não consegue lê-los. As telas mostram só os últimos dígitos do CPF.
+
 ## 5. Regras de segurança que você vai perceber
 
 | Situação | O que acontece |
@@ -123,8 +148,8 @@ Na tela de login, clique em **Esqueci minha senha** e informe o e-mail. O link d
 ## 6. O que ainda não existe
 
 Os itens marcados "em breve" chegam nas próximas etapas:
-- **Etapa 4:** pacientes e cadastro da criança.
-- **Etapa 5:** dashboard e agenda.
+- **Etapa 5:** cadastro e edição de profissionais, dashboard e agenda.
+- **Envio de documentos:** termo assinado digitalizado, que libera o registro de consentimento pela equipe.
 - **Etapa 6:** plano terapêutico e evolução.
 - **Etapa 7:** portal dos pais e relatórios.
 

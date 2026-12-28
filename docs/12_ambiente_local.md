@@ -52,7 +52,7 @@ Pré-requisitos: PostgreSQL 16 com um superusuário, [uv](https://docs.astral.sh
 
    **Windows:** o psycopg assíncrono não funciona no laço de eventos padrão do Windows; acrescente `--loop asyncio:SelectorEventLoop` ao comando do `uvicorn`.
 
-4. Chaves fixas (opcional; evita perder as sessões a cada reinício): `uv run python -m neurothay.chaves` grava `.chaves/jwt-ed25519.pem` (fora do Git) e imprime as linhas `NEUROTHAY_JWT_CHAVE_PRIVADA` e `NEUROTHAY_CHAVE_TOTP` para o `.env`. **Atenção:** os seeds cifram os segredos TOTP com a mesma chave da API; se definir `NEUROTHAY_CHAVE_TOTP`, rode os seeds com ela num banco novo.
+4. Chaves fixas (opcional; evita perder as sessões a cada reinício): `uv run python -m neurothay.chaves` grava `.chaves/jwt-ed25519.pem` (fora do Git) e imprime as linhas `NEUROTHAY_JWT_CHAVE_PRIVADA`, `NEUROTHAY_CHAVE_TOTP` e `NEUROTHAY_CHAVE_CAMPOS` para o `.env`. **Atenção:** os seeds cifram os segredos TOTP e os campos `*_cifrado` (CPF, histórico de desenvolvimento, observações) com as mesmas chaves da API; se definir `NEUROTHAY_CHAVE_TOTP` ou `NEUROTHAY_CHAVE_CAMPOS`, rode os seeds com elas num banco novo.
 
 ## 12.3 Usuários de demonstração
 
@@ -72,6 +72,8 @@ Senha de todos: **`NeuroThay-dev-2026!`**
 | Profissionais | `elisa@`, `diego@`, `gabriela@clinica-beta.example` | Clínica Exemplo Beta | TOTP ativo |
 | Responsável | `patricia@clinica-beta.example` | Clínica Exemplo Beta | sem 2FA |
 | Operadora da plataforma | `operador@neurothay.example` | (nenhuma: painel da plataforma) | TOTP ativo |
+
+**Crianças de demonstração.** Alfa: Lucas F. (perfil clínico completo do protótipo: sensibilidades com "o que ajuda", interesses, adaptações, diagnóstico informado pela mãe, histórico de desenvolvimento; responsáveis Mariana F., representante legal, e Paulo F.), Helena M. e Sofia A. Beta: Davi R., Miguel T. e Alice B. Toda criança tem a mãe como representante legal e um consentimento `atendimento_e_prontuario` ativo (termo assinado digitalizado fictício); cada clínica tem os termos `atendimento_e_prontuario` e `portal_responsaveis` versão 1.0. O perfil clínico só abre para o profissional da equipe (Ana vê as três crianças da Alfa; Bruno, só o Lucas; gestor e recepção recebem 403). O registro de um consentimento novo pela clínica exige o termo assinado digitalizado (envio de documentos, etapa futura); listar e revogar já funcionam.
 
 Com um único vínculo, o login vai direto para a clínica; o Fábio escolhe entre Alfa e Beta. A Carla, ao configurar o 2FA, recebe os 10 códigos de recuperação; depois disso o banco guarda o 2FA dela (para repetir o primeiro acesso, recarregue os seeds num banco novo).
 

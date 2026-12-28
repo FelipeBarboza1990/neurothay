@@ -82,6 +82,7 @@ def segredos_producao() -> dict[str, Any]:
     return {
         "jwt_chave_privada": SecretStr(gerar_chave_pem()),
         "chave_totp": SecretStr(base64.b64encode(secrets.token_bytes(32)).decode()),
+        "chave_campos": SecretStr(base64.b64encode(secrets.token_bytes(32)).decode()),
         "redis_url": SecretStr("redis://127.0.0.1:9/0"),
         "smtp_starttls": True,
     }

@@ -21,7 +21,7 @@ levantadas pelo serviço) desfazem a transação e são auditadas numa transaç�
 
 import enum
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -29,7 +29,7 @@ from typing import Any, Final
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
-from sqlalchemy import text
+from sqlalchemy import TextClause, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from neurothay.nucleo.auditoria import Ator, Origem, Resultado, auditar, origem_da_requisicao
@@ -61,6 +61,29 @@ PERMISSOES: Final[dict[str, frozenset[str]]] = {
     "equipe.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
     "equipe.incluir": frozenset({GESTOR}),
     "equipe.encerrar": frozenset({GESTOR}),
+    "termo.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "termo.publicar": frozenset({GESTOR}),
+    "crianca.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "crianca.criar": frozenset({GESTOR, RECEPCAO}),
+    "crianca.ler": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "crianca.atualizar": frozenset({GESTOR, RECEPCAO}),
+    "responsavel.criar": frozenset({GESTOR, RECEPCAO}),
+    "responsavel.atualizar": frozenset({GESTOR, RECEPCAO}),
+    "crianca.responsavel.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "crianca.responsavel.vincular": frozenset({GESTOR, RECEPCAO}),
+    "crianca.responsavel.atualizar": frozenset({GESTOR, RECEPCAO}),
+    "consentimento.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "consentimento.registrar": frozenset({GESTOR, RECEPCAO}),
+    "consentimento.revogar": frozenset({GESTOR, RECEPCAO}),
+    "crianca.perfil_clinico.ler": frozenset({PROFISSIONAL}),
+    "crianca.perfil_clinico.salvar": frozenset({PROFISSIONAL}),
+    "diagnostico.registrar": frozenset({PROFISSIONAL}),
+    "diagnostico.atualizar": frozenset({PROFISSIONAL}),
+    "crianca.item_perfil.criar": frozenset({PROFISSIONAL}),
+    "crianca.item_perfil.atualizar": frozenset({PROFISSIONAL}),
+    "crianca.item_perfil.remover": frozenset({PROFISSIONAL}),
+    "profissional.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "profissional.ler": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
 }
 
 
@@ -75,6 +98,14 @@ class EscopoCrianca(enum.Enum):
     CLINICA = "clinica"  # só a existência na clínica do contexto (404 se não)
     EQUIPE = "equipe"  # profissional só com vínculo ativo em equipe_crianca
     PROPRIA = "propria"  # responsável só com vínculo ativo e pode_acessar_portal
+    # Rota sem criança no caminho (listas): o serviço filtra pela equipe do profissional.
+    LISTA = "lista"
+
+
+# Rotas cujo ``id`` é de um recurso da criança (diagnóstico, item do perfil): recebe os
+# parâmetros de caminho e devolve a consulta (parâmetro ``:id``) que acha a criança dona do
+# recurso, ou None se o caminho não aponta para nenhum recurso (404).
+CriancaDoRecurso = Callable[[Mapping[str, Any]], TextClause | None]
 
 
 class AcessoNegado(Exception):
@@ -174,6 +205,8 @@ class Contexto:
     hoje: date
     profissional_id: uuid.UUID | None = None
     responsavel_id: uuid.UUID | None = None
+    # Criança verificada pelo escopo da rota (ou None sem escopo de criança).
+    crianca_id: uuid.UUID | None = None
 
     @property
     def ator(self) -> Ator:
@@ -240,14 +273,28 @@ SELECT 1 FROM crianca_responsavel
 """)
 
 
-async def _verificar_escopo(ctx: Contexto, escopo: EscopoCrianca, request: Request) -> None:
+async def _verificar_escopo(
+    ctx: Contexto, escopo: EscopoCrianca, request: Request, recurso: CriancaDoRecurso | None
+) -> None:
     """Passo 6. Criança de outra clínica (ou inexistente) é 404: a RLS a esconde."""
+    if escopo is EscopoCrianca.LISTA:
+        return
     try:
-        crianca_id = uuid.UUID(str(request.path_params["id"]))
+        id_caminho = uuid.UUID(str(request.path_params["id"]))
     except ValueError as exc:
         raise ErroAplicacao(404) from exc
-    if await ctx.sessao.scalar(_CRIANCA, {"crianca_id": crianca_id}) is None:
-        raise ErroAplicacao(404)
+    if recurso is None:
+        crianca_id: uuid.UUID | None = id_caminho
+        if await ctx.sessao.scalar(_CRIANCA, {"crianca_id": crianca_id}) is None:
+            raise ErroAplicacao(404)
+    else:
+        consulta = recurso(request.path_params)
+        crianca_id = (
+            None if consulta is None else await ctx.sessao.scalar(consulta, {"id": id_caminho})
+        )
+        if crianca_id is None:
+            raise ErroAplicacao(404)
+    ctx.crianca_id = crianca_id
     if escopo is EscopoCrianca.EQUIPE and ctx.perfil == PROFISSIONAL:
         na_equipe = ctx.profissional_id is not None and await ctx.sessao.scalar(
             _NA_EQUIPE,
@@ -340,6 +387,7 @@ async def _contexto_clinica(
     acao: str,
     perfis: frozenset[str],
     escopo: EscopoCrianca | None,
+    recurso: CriancaDoRecurso | None,
     request: Request,
 ) -> AsyncIterator[Contexto]:
     assert token.clinica_id is not None  # noqa: S101 - garantido por quem chama
@@ -368,12 +416,12 @@ async def _contexto_clinica(
             responsavel_id=linha.responsavel_id,
         )
         if escopo is not None:
-            await _verificar_escopo(ctx, escopo, request)
+            await _verificar_escopo(ctx, escopo, request, recurso)
         yield ctx
 
 
 def _dependencia(
-    acao: str, escopo: EscopoCrianca | None
+    acao: str, escopo: EscopoCrianca | None, recurso: CriancaDoRecurso | None
 ) -> Callable[[Request], AsyncIterator[Contexto]]:
     perfis = PERMISSOES[acao]
 
@@ -397,7 +445,7 @@ def _dependencia(
             if token.perfil in PERFIS_EQUIPE and not token.com_otp:
                 raise nao_autenticado(SEGUNDO_FATOR_NECESSARIO)
             async with _contexto_clinica(
-                engines, token, origem, acao, perfis, escopo, request
+                engines, token, origem, acao, perfis, escopo, recurso, request
             ) as ctx:
                 yield ctx
         except AcessoNegado as negado:
@@ -405,16 +453,21 @@ def _dependencia(
             raise erro_negado(negado) from None
 
     exigir.__perfis__ = perfis  # type: ignore[attr-defined]
-    exigir.__regra_equipe__ = escopo is EscopoCrianca.EQUIPE  # type: ignore[attr-defined]
+    regra_equipe = escopo in {EscopoCrianca.EQUIPE, EscopoCrianca.LISTA}
+    exigir.__regra_equipe__ = regra_equipe  # type: ignore[attr-defined]
     return exigir
 
 
-def exigir_permissao(acao: str, escopo: EscopoCrianca | None = None) -> Any:
+def exigir_permissao(
+    acao: str, escopo: EscopoCrianca | None = None, *, recurso: CriancaDoRecurso | None = None
+) -> Any:
     """``Depends`` que entrega o :class:`Contexto` autorizado para ``acao``.
 
-    Uso: ``ctx: Annotated[Contexto, exigir_permissao("convite.criar")]``.
+    Uso: ``ctx: Annotated[Contexto, exigir_permissao("convite.criar")]``. Com ``escopo`` (e
+    ``recurso``, quando o ``id`` do caminho não é a criança), ``ctx.crianca_id`` é a criança
+    verificada.
     """
-    return Depends(_dependencia(acao, escopo), scope="function")
+    return Depends(_dependencia(acao, escopo, recurso), scope="function")
 
 
 def marcar_perfis[F: Callable[..., Any]](perfis: frozenset[str]) -> Callable[[F], F]:

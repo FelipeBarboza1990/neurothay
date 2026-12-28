@@ -82,3 +82,29 @@ class Clinica(BaseModel):
 class PaginaClinicas(BaseModel):
     dados: list[Clinica]
     paginacao: Paginacao
+
+
+FinalidadeTermo = Literal[
+    "atendimento_e_prontuario", "portal_responsaveis", "ia_apoio_profissional"
+]
+
+
+class TermoEntrada(Entrada):
+    # ia_apoio_profissional é da fase 2: o contrato não deixa publicar esse termo agora.
+    finalidade: Literal["atendimento_e_prontuario", "portal_responsaveis"]
+    versao: str = Field(pattern=r"^[0-9]+(\.[0-9]+)*$", max_length=20)
+    texto: str = Field(min_length=50, max_length=100_000)
+
+
+class Termo(BaseModel):
+    id: uuid.UUID
+    finalidade: FinalidadeTermo
+    versao: str
+    texto: str
+    texto_sha256: str = Field(description="SHA-256 do texto, em hexadecimal")
+    publicado_em: datetime
+    substituido_em: datetime | None
+
+
+class ListaTermos(BaseModel):
+    dados: list[Termo]

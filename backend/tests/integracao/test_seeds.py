@@ -1,12 +1,13 @@
 """Seeds fictícios: idempotentes e carregados pela API sob RLS."""
 
 import pytest
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from neurothay.modelos import tabelas_de_clinica
+from neurothay.nucleo.cifra import CifraCampos
 from neurothay.seeds.__main__ import main
-from neurothay.seeds.carga import CLINICAS, carregar, contar, id_seed
+from neurothay.seeds.carga import CLINICAS, MARCADOR, carregar, contar, id_seed
 from tests.banco import Bancos, executar
 
 pytestmark = pytest.mark.integracao
@@ -28,8 +29,9 @@ def test_seeds_preenchem_todas_as_tabelas_de_clinica(bancos: Bancos) -> None:
     for clinica in contagens.values():
         assert set(clinica) == {t.name for t in tabelas_de_clinica()}
         assert min(clinica.values()) > 0
-    assert contagens["alfa"]["criancas"] == 3
-    assert contagens["beta"]["criancas"] == 3
+    # Outros testes do mesmo banco cadastram crianças novas: as dos seeds são o mínimo.
+    for c in CLINICAS:
+        assert contagens[c.chave]["criancas"] >= len(c.criancas)
 
 
 def test_seeds_sao_idempotentes(bancos: Bancos) -> None:
@@ -64,3 +66,44 @@ def test_linha_de_comando(
     assert "Clínica Exemplo Beta: já existia (pulada)" in saida
     assert "renata@clinica-alfa.example" in saida
     assert "(sem 2FA)" in saida
+
+
+def test_seeds_cifram_os_textos_e_migram_marcadores_antigos(bancos: Bancos) -> None:
+    observacao = id_seed("alfa", "observacao_responsavel", "1")
+    alfa = id_seed("alfa", "clinica")
+    campos = CifraCampos.de_desenvolvimento()
+    ler = text("SELECT texto_cifrado FROM neurothay.observacoes_responsaveis WHERE id = :id")
+
+    def decifrar(valor: bytes) -> str:
+        return campos.decifrar(
+            alfa,
+            valor,
+            tabela="observacoes_responsaveis",
+            coluna="texto_cifrado",
+            registro_id=observacao,
+        )
+
+    async def cenario() -> tuple[str, bytes, str]:
+        engine_app = create_async_engine(bancos.app, poolclass=pool.NullPool)
+        engine_dono = create_async_engine(bancos.dono, poolclass=pool.NullPool)
+        try:
+            async with engine_dono.begin() as conexao:
+                original = decifrar((await conexao.execute(ler, {"id": observacao})).scalar_one())
+                # Valor gravado por uma versão antiga da carga (marcador legível).
+                await conexao.execute(text("SET LOCAL search_path TO neurothay"))
+                await conexao.execute(
+                    text("UPDATE observacoes_responsaveis SET texto_cifrado = :v WHERE id = :id"),
+                    {"v": MARCADOR + b"texto antigo", "id": observacao},
+                )
+            await carregar(engine_app, engine_dono)
+            async with engine_dono.connect() as conexao:
+                migrado = (await conexao.execute(ler, {"id": observacao})).scalar_one()
+            return original, migrado, decifrar(migrado)
+        finally:
+            await engine_app.dispose()
+            await engine_dono.dispose()
+
+    original, migrado, texto_migrado = executar(cenario)
+    assert original == "Pediu 'água, por favor' sozinho no almoço."
+    assert not migrado.startswith(MARCADOR)
+    assert texto_migrado == "texto antigo"

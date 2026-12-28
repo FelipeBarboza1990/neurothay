@@ -8,7 +8,7 @@ O projeto nasce da experiência do idealizador como pai de uma criança autista.
 
 ![Protótipo do NeuroThay: dashboard da clínica, evolução da criança e portal dos pais](docs/img/capa_linkedin.png)
 
-**Status:** as etapas 1 (fundação), 2 (banco de dados) e 3 (identidade e acesso) estão concluídas. Já funcionam o login com verificação em duas etapas, os convites, a troca de clínica e de perfil, as permissões por perfil e pela equipe da criança, a auditoria e a gestão da equipe e das clínicas, sobre um banco com isolamento entre clínicas testado tabela por tabela. A próxima etapa é o cadastro da criança ([plano](docs/11_plano_desenvolvimento.md)). Todas as imagens e exemplos usam **dados fictícios**.
+**Status:** as etapas 1 a 4 estão concluídas: fundação, banco de dados, identidade e acesso, e cadastro da criança. Já funcionam o login com verificação em duas etapas, os convites, a troca de clínica e de perfil, as permissões por perfil e pela equipe da criança, a auditoria, a gestão da equipe e das clínicas e o cadastro da criança, com perfil clínico, família, termos e consentimentos. Dados sensíveis como o CPF ficam cifrados no banco, que isola as clínicas e tem essa separação testada tabela por tabela. A próxima etapa é a gestão de profissionais e a agenda ([plano](docs/11_plano_desenvolvimento.md)). Todas as imagens e exemplos usam **dados fictícios**.
 
 **Como usar:** veja o [tutorial](docs/13_tutorial.md). No Windows sem Docker, um comando liga tudo: `powershell -ExecutionPolicy Bypass -File infra\scripts\windows\iniciar-local.ps1`.
 

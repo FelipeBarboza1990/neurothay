@@ -23,9 +23,10 @@
 name: neurothay
 
 # Ambiente comum da API, do worker e dos seeds: um login por papel do banco
-# (docs/06_banco_de_dados.md, seção 6.3). Sem NEUROTHAY_JWT_CHAVE_PRIVADA e
-# NEUROTHAY_CHAVE_TOTP, o ambiente local usa chave JWT efêmera e a chave TOTP de
-# desenvolvimento (a mesma dos seeds); homologação e produção exigem as duas.
+# (docs/06_banco_de_dados.md, seção 6.3). Sem NEUROTHAY_JWT_CHAVE_PRIVADA,
+# NEUROTHAY_CHAVE_TOTP e NEUROTHAY_CHAVE_CAMPOS, o ambiente local usa chave JWT
+# efêmera e as chaves TOTP e de campos de desenvolvimento (as mesmas dos seeds);
+# homologação e produção exigem as três.
 x-ambiente-app: &ambiente-app
   NEUROTHAY_AMBIENTE: local
   NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay_api:${NEUROTHAY_SENHA_API}@postgres:5432/${POSTGRES_DB}

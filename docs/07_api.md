@@ -165,6 +165,8 @@ A chave vale por usuário e clínica (`UNIQUE (clinica_id, usuario_id, chave)`).
 
 **Edição concorrente:** recursos editados por mais de uma pessoa (criança, perfil clínico, plano, sessão, relatório) devolvem `ETag` e aceitam `If-Match`. Se o registro mudou depois da leitura, a resposta é 412, e a tela mostra a versão nova em vez de sobrescrever o trabalho do colega.
 
+**Cadastro da criança (decisões da etapa 4):** `GET` e `PATCH /criancas/{id}` e `GET`/`PUT /criancas/{id}/perfil-clinico` devolvem `ETag`; o perfil ainda não salvo tem `ETag: "0"` e `atualizado_em` nulo. `Crianca` só tem dados administrativos e é a mesma resposta para gestor, recepção e profissional da equipe; o CPF nunca volta (só `cpf_final`). A lista de crianças não mostra as arquivadas, e arquivar exige o atendimento encerrado (`status = inativa`). Registrar consentimento pela clínica exige responsável com vínculo ativo de representante legal e o termo assinado digitalizado (`evidencia_documento_id`, documento `termo_consentimento` disponível da criança), sempre com `meio = assinatura_digitalizada`; revogar exige `responsavel_id` de um representante legal. Termo substituído por versão mais nova não aceita consentimento novo.
+
 ## 7.8 Recursos
 
 Lista completa, com parâmetros e esquemas, em `openapi.yaml`.

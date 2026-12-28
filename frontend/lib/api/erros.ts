@@ -112,6 +112,9 @@ const MENSAGENS: Record<string, string> = {
   nao_encontrado: "Não encontramos o que você procurou.",
   conflito: "Esta ação conflita com o estado atual. Atualize a página e tente de novo.",
   validacao: "Confira os campos destacados.",
+  precondicao_falhou:
+    "Outra pessoa alterou estes dados enquanto você editava. Recarregue a página e tente de novo.",
+  fora_da_equipe: "Você não faz parte da equipe de atendimento desta criança.",
   limite_excedido: "Muitas tentativas seguidas. Aguarde um pouco e tente de novo.",
 };
 

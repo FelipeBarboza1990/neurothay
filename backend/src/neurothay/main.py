@@ -15,12 +15,17 @@ from fastapi.middleware.cors import CORSMiddleware
 import neurothay.modelos  # noqa: F401
 from neurothay import __version__
 from neurothay.config import Config
-from neurothay.modulos.clinica.router import router_plataforma
+from neurothay.modulos.clinica.router import router_plataforma, router_termos
 from neurothay.modulos.identidade.router import router_auth, router_equipe
 from neurothay.modulos.identidade.servico import Identidade
+from neurothay.modulos.pessoas.criancas import router_criancas
 from neurothay.modulos.pessoas.equipe import router_equipe_crianca
+from neurothay.modulos.pessoas.familia import router_familia
+from neurothay.modulos.pessoas.perfil import router_perfil
+from neurothay.modulos.pessoas.profissionais import router_profissionais
 from neurothay.modulos.saude.router import router as router_saude
 from neurothay.nucleo.banco import criar_engines
+from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.erros import incluir_esquemas_problema, registrar_tratadores
 from neurothay.nucleo.limites import BackendLimite, Limitador, LimiteMemoria, LimiteRedis
 from neurothay.nucleo.logs import configurar_logs
@@ -35,7 +40,12 @@ ROUTERS = (
     router_auth,
     router_plataforma,
     router_equipe,
+    router_termos,
+    router_profissionais,
+    router_criancas,
     router_equipe_crianca,
+    router_familia,
+    router_perfil,
 )
 
 
@@ -84,6 +94,7 @@ def criar_app(config: Config | None = None, *, limite: BackendLimite | None = No
     app.state.assinador = assinador
     app.state.limitador = limitador
     app.state.cursores = Cursores(assinador.chave_hmac)
+    app.state.cifra_campos = CifraCampos.da_config(config)
     app.state.identidade = Identidade(
         config=config,
         engines=engines,

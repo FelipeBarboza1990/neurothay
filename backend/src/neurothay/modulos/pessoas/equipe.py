@@ -70,21 +70,25 @@ class EncerrarMembroEntrada(BaseModel):
     fim: date
 
 
+def profissional_resumo(p: Profissional) -> ProfissionalResumo:
+    return ProfissionalResumo(
+        id=p.id,
+        nome=p.nome,
+        email=p.email,
+        profissao=p.profissao,  # type: ignore[arg-type]
+        profissao_descricao=p.profissao_descricao,
+        conselho_sigla=p.conselho_sigla,
+        conselho_numero=p.conselho_numero,
+        conselho_uf=p.conselho_uf,
+        status=p.status,  # type: ignore[arg-type]
+        conta_ativa=p.usuario_id is not None,
+    )
+
+
 def _membro(membro: EquipeCrianca, p: Profissional) -> MembroEquipe:
     return MembroEquipe(
         id=membro.id,
-        profissional=ProfissionalResumo(
-            id=p.id,
-            nome=p.nome,
-            email=p.email,
-            profissao=p.profissao,  # type: ignore[arg-type]
-            profissao_descricao=p.profissao_descricao,
-            conselho_sigla=p.conselho_sigla,
-            conselho_numero=p.conselho_numero,
-            conselho_uf=p.conselho_uf,
-            status=p.status,  # type: ignore[arg-type]
-            conta_ativa=p.usuario_id is not None,
-        ),
+        profissional=profissional_resumo(p),
         funcao=membro.funcao,
         inicio=membro.inicio,
         fim=membro.fim,

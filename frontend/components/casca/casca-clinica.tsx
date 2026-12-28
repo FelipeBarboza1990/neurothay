@@ -81,7 +81,7 @@ export function CascaClinica({ children }: { children: ReactNode }) {
           </nav>
           <MenuUsuario className="mt-auto" />
           <p className="mx-3 rounded-controle bg-neutro-suave px-3 py-2 text-mini text-texto-suave">
-            Versão 0.1.0 · sem dados de pacientes
+            Versão 0.1.0
           </p>
         </aside>
         <main

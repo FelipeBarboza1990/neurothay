@@ -39,6 +39,9 @@ class Config(BaseSettings):
     # Chave AES-256 (32 bytes em base64) que cifra os segredos TOTP e protege os códigos de
     # recuperação. Sem ela, só em local/teste vale uma chave fixa de desenvolvimento.
     chave_totp: SecretStr | None = None
+    # Chave mestra (32 bytes em base64) da cifra de campos por clínica (nucleo/cifra.py): CPF e
+    # texto clínico livre. Sem ela, só em local/teste vale uma chave fixa de desenvolvimento.
+    chave_campos: SecretStr | None = None
 
     # Argon2id (docs/05_arquitetura.md, seção 5.8): m=64 MiB, t=3, p=1.
     argon2_memoria_kib: int = Field(default=65536, ge=8192)
@@ -75,6 +78,7 @@ class Config(BaseSettings):
             for nome, valor in (
                 ("NEUROTHAY_JWT_CHAVE_PRIVADA", self.jwt_chave_privada),
                 ("NEUROTHAY_CHAVE_TOTP", self.chave_totp),
+                ("NEUROTHAY_CHAVE_CAMPOS", self.chave_campos),
                 ("NEUROTHAY_REDIS_URL", self.redis_url),
             )
             if valor is None

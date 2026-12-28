@@ -8,8 +8,9 @@ Precisa de duas URLs:
   ``neurothay_auth`` (em desenvolvimento, o mesmo das migrações), para clínicas e usuários.
 
 As demais variáveis da API (``NEUROTHAY_BANCO_URL_AUTH``, ``..._PLATAFORMA``) também são
-lidas pela configuração; ``NEUROTHAY_CHAVE_TOTP``, se definida, cifra os segredos TOTP (tem de
-ser a mesma da API). No fim, imprime os usuários de demonstração e os segredos TOTP.
+lidas pela configuração; ``NEUROTHAY_CHAVE_TOTP`` e ``NEUROTHAY_CHAVE_CAMPOS``, se definidas,
+cifram os segredos TOTP e os campos ``*_cifrado`` (têm de ser as mesmas da API). No fim,
+imprime os usuários de demonstração e os segredos TOTP.
 
 Recusa rodar com ``NEUROTHAY_AMBIENTE=producao``.
 """
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from neurothay.config import Config
 from neurothay.nucleo.banco import criar_engine
+from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.seguranca import CifraTotp
 from neurothay.seeds.carga import (
     CLINICAS,
@@ -39,7 +41,12 @@ async def _executar(config: Config, url_admin: str) -> None:
     engine_app = criar_engine(config)
     engine_admin = create_async_engine(url_admin, poolclass=pool.NullPool)
     try:
-        gravadas = await carregar(engine_app, engine_admin, cifra=CifraTotp.da_config(config))
+        gravadas = await carregar(
+            engine_app,
+            engine_admin,
+            cifra=CifraTotp.da_config(config),
+            campos=CifraCampos.da_config(config),
+        )
         for c in CLINICAS:
             situacao = "carregada" if gravadas[c.nome] else "já existia (pulada)"
             sys.stdout.write(f"{c.nome}: {situacao}\n")
