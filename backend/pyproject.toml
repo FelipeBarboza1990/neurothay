@@ -6,23 +6,30 @@ requires-python = ">=3.12,<3.13"
 license = "LicenseRef-Proprietary"
 dependencies = [
     "alembic==1.18.4",
+    "argon2-cffi==25.1.0",
     "fastapi==0.170.0",
+    "httpx==0.29.0",
+    "procrastinate==3.12.0",
     "psycopg[binary]==3.3.11",
     "pydantic-settings==2.16.4",
+    "pyjwt[crypto]==2.15.1",
+    "pyotp==2.12.5",
+    "redis==8.2.1",
     "sqlalchemy[asyncio]==2.1.10",
     "structlog==26.1.0",
+    "tzdata==2026.6",
     "uvicorn[standard]==0.58.0",
 ]
 
 [dependency-groups]
 dev = [
     "anyio==4.16.0",
-    "httpx==0.29.0",
     "import-linter==2.18",
     "mypy==2.5.0",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "ruff==0.17.8",
+    "types-pyyaml==6.0.12.20250915",
 ]
 
 [build-system]
@@ -97,6 +104,9 @@ markers = [
 
 [tool.coverage.run]
 branch = true
+# O SQLAlchemy assíncrono roda o driver em greenlets; sem isto, as linhas executadas dentro
+# das sessões não são contadas.
+concurrency = ["greenlet", "thread"]
 source = ["neurothay"]
 
 [tool.coverage.report]
@@ -114,11 +124,15 @@ root_package = "neurothay"
 name = "O núcleo não depende dos módulos de domínio"
 type = "forbidden"
 source_modules = ["neurothay.nucleo"]
-forbidden_modules = ["neurothay.modulos"]
+forbidden_modules = ["neurothay.modulos", "neurothay.worker", "neurothay.seeds"]
 
-# Enquanto nenhum módulo precisa de outro, todos são independentes. Quando surgir a primeira
-# dependência da tabela 5.4, este contrato passa a permitir só o import de ``servico.py``.
+# Um módulo só usa outro pela interface pública (servico.py) e só nas dependências da tabela
+# 5.4 de docs/05_arquitetura.md; cada exceção abaixo é uma seta daquela tabela.
 [[tool.importlinter.contracts]]
-name = "Módulos de domínio independentes entre si"
+name = "Módulos de domínio independentes entre si (exceto pela interface servico.py)"
 type = "independence"
 modules = ["neurothay.modulos.*"]
+ignored_imports = [
+    # clinica -> identidade: a plataforma convida o primeiro gestor da clínica criada.
+    "neurothay.modulos.clinica.servico -> neurothay.modulos.identidade.servico",
+]

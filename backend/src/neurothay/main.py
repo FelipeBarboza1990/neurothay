@@ -7,18 +7,36 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Registra todas as tabelas no MetaData (as FKs compostas entre módulos precisam delas).
+import neurothay.modelos  # noqa: F401
 from neurothay import __version__
 from neurothay.config import Config
+from neurothay.modulos.clinica.router import router_plataforma
+from neurothay.modulos.identidade.router import router_auth, router_equipe
+from neurothay.modulos.identidade.servico import Identidade
+from neurothay.modulos.pessoas.equipe import router_equipe_crianca
 from neurothay.modulos.saude.router import router as router_saude
-from neurothay.nucleo.banco import criar_engine
+from neurothay.nucleo.banco import criar_engines
 from neurothay.nucleo.erros import incluir_esquemas_problema, registrar_tratadores
+from neurothay.nucleo.limites import BackendLimite, Limitador, LimiteMemoria, LimiteRedis
 from neurothay.nucleo.logs import configurar_logs
 from neurothay.nucleo.middleware import MiddlewareRequisicao
+from neurothay.nucleo.paginacao import Cursores
+from neurothay.nucleo.seguranca import AssinadorJwt, CifraTotp, Senhas
 
 PREFIXO_API = "/v1"
+# Routers da API, todos sob PREFIXO_API (os testes da matriz de permissões leem esta lista).
+ROUTERS = (
+    router_saude,
+    router_auth,
+    router_plataforma,
+    router_equipe,
+    router_equipe_crianca,
+)
 
 
 class _AppNeuroThay(FastAPI):
@@ -29,15 +47,26 @@ class _AppNeuroThay(FastAPI):
         return super().openapi()
 
 
-def criar_app(config: Config | None = None) -> FastAPI:
-    config = config or Config()  # banco_url vem do ambiente (NEUROTHAY_BANCO_URL)
+def _backend_limite(config: Config) -> BackendLimite:
+    if config.redis_url is None:  # só local/teste (validado na Config)
+        return LimiteMemoria()
+    return LimiteRedis(config.redis_url.get_secret_value())
+
+
+def criar_app(config: Config | None = None, *, limite: BackendLimite | None = None) -> FastAPI:
+    config = config or Config()  # URLs e segredos vêm do ambiente (NEUROTHAY_*)
     configurar_logs(config.nivel_log)
-    engine = criar_engine(config)
+    engines = criar_engines(config)
+    assinador = AssinadorJwt.da_config(config)
+    limitador = Limitador(limite or _backend_limite(config))
+    http = httpx.AsyncClient(headers={"User-Agent": f"neurothay/{__version__}"})
 
     @asynccontextmanager
     async def ciclo_de_vida(_app: FastAPI) -> AsyncIterator[None]:
         yield
-        await engine.dispose()
+        await engines.dispose()
+        await limitador.backend.fechar()
+        await http.aclose()
 
     documentacao = config.documentacao_publica
     prefixo_docs = f"{PREFIXO_API}/docs"
@@ -51,12 +80,26 @@ def criar_app(config: Config | None = None) -> FastAPI:
         lifespan=ciclo_de_vida,
     )
     app.state.config = config
-    app.state.engine = engine
+    app.state.engines = engines
+    app.state.assinador = assinador
+    app.state.limitador = limitador
+    app.state.cursores = Cursores(assinador.chave_hmac)
+    app.state.identidade = Identidade(
+        config=config,
+        engines=engines,
+        assinador=assinador,
+        senhas=Senhas.da_config(config),
+        cifra=CifraTotp.da_config(config),
+        limitador=limitador,
+        http=http,
+    )
 
     registrar_tratadores(app)
-    app.include_router(router_saude, prefix=PREFIXO_API)
+    for router in ROUTERS:
+        app.include_router(router, prefix=PREFIXO_API)
 
-    # O último middleware adicionado é o mais externo.
+    # O último middleware adicionado é o mais externo. Credenciais (cookie de refresh) só
+    # para a origem do frontend; o cookie tem Path=/v1/auth, então só vai às rotas de auth.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(config.cors_origens),
