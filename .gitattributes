@@ -1,0 +1,26 @@
+# Fim de linha LF em todo texto, inclusive em checkouts no Windows.
+* text=auto eol=lf
+
+# Scripts executados por shell precisam de LF mesmo se alguém mudar a regra acima.
+*.sh text eol=lf
+
+# Binários: sem conversão de fim de linha nem diff textual.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.zip binary
+*.gz binary
+
+# Arquivos de trava gerados: recolhidos na interface do GitHub, mas com diff local
+# (mudanças de dependência continuam revisáveis).
+backend/uv.lock linguist-generated=true
+frontend/package-lock.json linguist-generated=true
