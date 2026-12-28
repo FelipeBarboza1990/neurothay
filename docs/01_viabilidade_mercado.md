@@ -6,13 +6,13 @@ Etapas 1 a 3 do plano em `00_requisitos.md` (seção 7): viabilidade comercial, 
 
 - **A demanda existe e cresce.** O Censo 2022 contou 2,4 milhões de pessoas com diagnóstico de autismo (1,2% da população). Entre crianças de 5 a 9 anos, a proporção chega a 2,6% ([Agência Brasil/IBGE](https://agenciabrasil.ebc.com.br/direitos-humanos/noticia/2025-05/brasil-tem-144-milhoes-de-pessoas-com-deficiencia)).
 - **O dinheiro existe.** Desde as RN 469/2021 e 539/2022 da ANS, os planos de saúde cobrem sessões ilimitadas para transtornos globais do desenvolvimento. Segundo a Abramge, as terapias para TEA passaram a custar mais aos planos que a oncologia: 9,13% contra 8,7% do custo médico ([Futuro da Saúde](https://futurodasaude.com.br/diretrizes-tratamento-de-autismo/)). A pressão por auditoria aumenta a necessidade de registros de evolução bem feitos.
-- **O mercado de software já está ocupado.** Há pelo menos dez produtos brasileiros voltados a clínicas de TEA/ABA que já oferecem PEI, gráficos de evolução, portal da família e IA, entre eles BlueSmiles, Cliniconect, ClinicAba, NeuroFlow, BAVI e Terapia ABA. Portal dos pais e IA, sozinhos, **não diferenciam** o NeuroCare.
+- **O mercado de software já está ocupado.** Há pelo menos dez produtos brasileiros voltados a clínicas de TEA/ABA que já oferecem PEI, gráficos de evolução, portal da família e IA, entre eles BlueSmiles, Cliniconect, ClinicAba, NeuroFlow, BAVI e Terapia ABA. Portal dos pais e IA, sozinhos, **não diferenciam** o NeuroThay.
 - **O diferencial possível é estreito, mas real:** plano por objetivo que sirva a qualquer profissão, e não só ao ABA; permissão pela equipe da criança; trilha de auditoria de leitura; e portal com conteúdo liberado pelo profissional. Isso ainda precisa ser validado com clínicas antes de crescer o produto.
-- **Maior risco comercial:** o MVP não tem financeiro nem faturamento de convênio, que os concorrentes verticais já entregam. No piloto, o NeuroCare entra como complemento do sistema administrativo da clínica, não como substituto.
+- **Maior risco comercial:** o MVP não tem financeiro nem faturamento de convênio, que os concorrentes verticais já entregam. No piloto, o NeuroThay entra como complemento do sistema administrativo da clínica, não como substituto.
 - **Risco regulatório controlado:** prontuário e gestão ficam fora da regulação de software como dispositivo médico (RDC 657/2022). O produto continua fora dela enquanto não gerar diagnóstico, prescrição ou recomendação clínica automática, regra que já está em `04_mvp.md`.
 - **Preço proposto [hipótese]:** cobrança por clínica, em faixas pelo número de profissionais clínicos ativos, de R$ 390 a R$ 1.390 por mês. Recepção, gestor e responsáveis não pagam. Com cada faixa cheia, isso dá de R$ 46 a R$ 78 por profissional, abaixo dos sistemas genéricos (R$ 99 a R$ 299 por profissional), porque o MVP entrega menos módulos.
 - **Economia unitária [hipótese]:** com ticket médio de R$ 690, margem bruta de cerca de 71%, churn de 3% ao mês e CAC de R$ 3.000, o LTV/CAC fica perto de 5,4. No cenário pessimista (ticket de R$ 390, churn de 5%), cai para cerca de 0,6. Tudo depende do ticket e do churn, que só o piloto vai medir.
-- **Nome:** "NeuroCare" tem **risco alto** de conflito. Há registros em vigor no INPI (Aché), pedidos em classe de saúde de clínicas infantis ("Kids Neurocare", "NeuroCare consultórios integrados"), uma marca registrada para mentoria em autismo ("Neurocare em Pediatria") e um app francês homônimo para famílias de crianças autistas. As alternativas estão em "Pontos para decisão".
+- **Nome:** "NeuroCare" tem **risco alto** de conflito. Há registros em vigor no INPI (Aché), pedidos em classe de saúde de clínicas infantis ("Kids Neurocare", "NeuroCare consultórios integrados"), uma marca registrada para mentoria em autismo ("Neurocare em Pediatria") e um app francês homônimo para famílias de crianças autistas. As alternativas estão em "Pontos para decisão". **Decisão (28/12/2026): o produto passou a se chamar NeuroThay.**
 - **Próximo passo:** 15 entrevistas (10 clínicas e 5 famílias) e 1 a 3 pilotos de 90 dias, com metas de adoção definidas antes de qualquer código além do MVP.
 
 ---
@@ -55,7 +55,7 @@ Não foi encontrada contagem pública de clínicas multidisciplinares especializ
 
 ### 1.4 Vetores de crescimento
 
-| Vetor | O que diz | Efeito para o NeuroCare | Fonte |
+| Vetor | O que diz | Efeito para o NeuroThay | Fonte |
 |---|---|---|---|
 | Lei 12.764/2012 (Política Nacional de Proteção dos Direitos da Pessoa com TEA) | Equipara a pessoa com TEA à pessoa com deficiência e garante atendimento multiprofissional | Base legal da demanda por equipe multidisciplinar | [Planalto](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12764.htm) |
 | ANS RN 469/2021 | Cobertura obrigatória ilimitada de sessões com psicólogos, fonoaudiólogos e terapeutas ocupacionais para TEA | Mais sessões por criança, logo mais registros | [Texto da RN 469](https://www.ans.gov.br/component/legislacao?format=raw&id=NDA2Mg==&task=textoLei&view=legislacao); [STJ, 2026](https://www.stj.jus.br/sites/portalp/Paginas/Comunicacao/Noticias/2026/13032026-Limitacao-de-sessoes-de-terapia-multidisciplinar-prescritas-a-paciente-com-TEA-e-abusiva.aspx) |
@@ -75,7 +75,7 @@ Critério: só entram produtos com página oficial consultada. "não informado" 
 
 ### 2.1 Gestão de clínicas em geral (Brasil)
 
-| Produto | Foco | Pontos fortes | Lacunas relevantes ao NeuroCare | Preço público | IA | Portal da família |
+| Produto | Foco | Pontos fortes | Lacunas relevantes ao NeuroThay | Preço público | IA | Portal da família |
 |---|---|---|---|---|---|---|
 | [Afya iClinic](https://iclinic.com.br/precos) | Consultórios e clínicas, com foco médico | Marca forte, TISS a partir do Plus, teste grátis | Prontuário pensado para consulta médica, sem plano terapêutico por objetivo nem evolução multidisciplinar da criança | R$ 99 a R$ 299 por profissional ([preços](https://iclinic.com.br/precos)) | Sim, no Starter, segundo [Itaca](https://itaca.ai/prontuario-eletronico/iclinic) (fonte secundária) | não informado |
 | [Feegow Clinic](https://feegowclinic.com.br/precos-e-planos) | Clínicas de todos os portes | TISS e gestão de glosas, financeiro, certificação SBIS | Mesmo modelo de consulta. Sem plano terapêutico individualizado | Practice R$ 175 por profissional; Pro R$ 399 e VIP R$ 499 com 2 profissionais incluídos, mais impostos ([preços](https://feegowclinic.com.br/precos-e-planos)) | Sim (Noa Notes, IA Patient Summary) | não informado |
@@ -86,7 +86,7 @@ Critério: só entram produtos com página oficial consultada. "não informado" 
 
 ### 2.2 Verticais de TEA/ABA (Brasil)
 
-| Produto | Foco | Pontos fortes | Lacunas relevantes ao NeuroCare | Preço público | IA | Portal da família |
+| Produto | Foco | Pontos fortes | Lacunas relevantes ao NeuroThay | Preço público | IA | Portal da família |
 |---|---|---|---|---|---|---|
 | [BlueSmiles](https://bluesmiles.com.br/) | Clínicas ABA e equipes multidisciplinares | PEI, coleta comportamental, gráficos automáticos, TISS e prevenção de glosas, app BlueFamily | Centrado em ABA; não informa permissão por equipe da criança nem auditoria de leitura | De R$ 59,90 a R$ 79,90 de tabela (promoção anual de R$ 49,90 a R$ 69,90); a unidade de cobrança não aparece na página ([Black November](https://www.bluesmiles.com.br/black-november)) | Sim (gerador de PEI com IA, secretária de WhatsApp) | Sim (app BlueFamily) |
 | [Cliniconect](https://www.cliniconect.com.br/sistema-para-clinica-de-autismo) | Clínicas de autismo, ABA e multidisciplinares | Protocolos (VB-MAPP e outros), PTS/PEI, coleta por tentativa, TISS, NFS-e, repasse, assinatura digital, "mais de 5 mil usuários ativos" | Muito completo. A lacuna seria apenas de UX e foco **[a validar]** | não informado | não informado | Gráficos para a família (segundo a página) |
@@ -102,7 +102,7 @@ Critério: só entram produtos com página oficial consultada. "não informado" 
 
 ### 2.3 Verticais de ABA (internacionais)
 
-| Produto | Foco | Pontos fortes | Lacunas relevantes ao NeuroCare | Preço público | IA | Portal da família |
+| Produto | Foco | Pontos fortes | Lacunas relevantes ao NeuroThay | Preço público | IA | Portal da família |
 |---|---|---|---|---|---|---|
 | [CentralReach](https://centralreach.com/platform) | ABA e IDD nos EUA, plataforma completa | Líder do segmento; IA (cari, NoteDraftAI, NoteGuardAI) ([system cards](https://centralreach.com/ai-system-cards)) | Faturamento e conformidade dos EUA (HIPAA); sem português, LGPD ou TISS **[inferência]** | Sob cotação, por usuário ativo ([política de preços](https://centralreach.com/legal/pricing-policy)) | Sim | Ferramentas para cuidadores ([platform](https://centralreach.com/platform)) |
 | [Rethink Behavioral Health](https://www.rethinkbehavioralhealth.com/) | ABA e terapias pediátricas nos EUA | Mais de 1.500 protocolos com vídeo, treinamento de equipe e pais | Mesmo contexto dos EUA | Sob consulta ("varia conforme usuários, módulos e serviços") | Cita "AI tools" ([comparativo do fornecedor](https://www.rethinkbehavioralhealth.com/resources/rethinkbh-vs-alohaaba)) | Sim, Parent Portal ([página](http://rethinkbehavioralhealth.com/our-solutions/aba-data-collection)) |
@@ -112,7 +112,7 @@ Critério: só entram produtos com página oficial consultada. "não informado" 
 ### 2.4 O que a análise mostra
 
 1. **Portal da família, PEI, gráficos de evolução e "IA revisada pelo profissional" já são padrão** entre os verticais brasileiros (BlueSmiles, ClinicAba, NeuroFlow, BAVI, Terapia ABA). Não servem como argumento de venda isolado.
-2. **Os verticais nasceram do ABA.** O vocabulário é programa, tentativa, aprendiz e protocolo VB-MAPP. O requisito do NeuroCare é multidisciplinar e por objetivo, com medida definida pelo profissional (`04_mvp.md`, módulo 4). Isso pode atender melhor fono, TO, fisioterapia e psicopedagogia fora do ABA. É **a hipótese de diferenciação mais forte**, e ainda não foi validada.
+2. **Os verticais nasceram do ABA.** O vocabulário é programa, tentativa, aprendiz e protocolo VB-MAPP. O requisito do NeuroThay é multidisciplinar e por objetivo, com medida definida pelo profissional (`04_mvp.md`, módulo 4). Isso pode atender melhor fono, TO, fisioterapia e psicopedagogia fora do ABA. É **a hipótese de diferenciação mais forte**, e ainda não foi validada.
 3. **TISS, guias e repasse são o que paga a conta das clínicas conveniadas.** Quase todos os verticais têm. O MVP não tem.
 4. **Faixas de preço observadas:**
    - genéricos: de R$ 89 a R$ 299 por profissional;
@@ -124,14 +124,14 @@ Critério: só entram produtos com página oficial consultada. "não informado" 
 
 ## 3. Posicionamento e diferencial
 
-### 3.1 Onde o NeuroCare se encaixa
+### 3.1 Onde o NeuroThay se encaixa
 
 ```mermaid
 quadrantChart
     title Posicionamento qualitativo
     x-axis Gestão administrativa --> Acompanhamento clínico
     y-axis Foco médico ou ABA --> Multidisciplinar por objetivo
-    quadrant-1 Alvo do NeuroCare
+    quadrant-1 Alvo do NeuroThay
     quadrant-2 Gestão multiprofissional
     quadrant-3 Gestão médica genérica
     quadrant-4 Verticais ABA
@@ -141,7 +141,7 @@ quadrantChart
     BlueSmiles Cliniconect ClinicAba: [0.65, 0.45]
     NeuroFlow BAVI Terapia ABA: [0.75, 0.3]
     CentralReach e Rethink: [0.7, 0.2]
-    NeuroCare MVP: [0.85, 0.8]
+    NeuroThay MVP: [0.85, 0.8]
 ```
 
 As posições são um juízo qualitativo, não uma medição. Proposta de posicionamento: **"o plano e a evolução de cada criança, construídos pela equipe inteira e compartilhados com a família na medida certa"**. Os quatro pilares, todos já no requisito:
@@ -166,7 +166,7 @@ As posições são um juízo qualitativo, não uma medição. Proposta de posici
 
 ### 3.3 Regras regulatórias que afetam o produto
 
-| Norma | O que exige | Impacto no NeuroCare |
+| Norma | O que exige | Impacto no NeuroThay |
 |---|---|---|
 | [Resolução CFP 01/2009](http://site.cfp.org.br/wp-content/uploads/2009/04/resolucao2009_01.pdf) | Registro documental obrigatório dos serviços psicológicos, sob responsabilidade do psicólogo | O registro de sessão precisa identificar o autor, ter data e ser imutável (correções viram nova versão) |
 | [Manual Orientativo do CFP (2025)](https://site.cfp.org.br/wp-content/uploads/2025/11/Manual_Orientativo.pdf) | Guarda do registro documental por 5 anos; "os prontuários em saúde (psicológico ou multiprofissional) devem ser guardados por até 20 anos, conforme legislação vigente" | A política de retenção padrão deve ser de 20 anos para prontuário multiprofissional. Excluir conta de clínica não pode apagar prontuário sem o devido processo |
@@ -175,9 +175,9 @@ As posições são um juízo qualitativo, não uma medição. Proposta de posici
 | [LGPD, Lei 13.709/2018](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm) | Dados de saúde são sensíveis (art. 11); dados de crianças exigem o melhor interesse e consentimento de um dos pais ou do responsável (art. 14) | Consentimento do responsável registrado, minimização de acesso, exportação a pedido, contrato de operador com a clínica |
 | [Anvisa RDC 657/2022](https://www.in.gov.br/web/dou/-/resolucao-de-diretoria-colegiada-rdc-n-657-de-24-de-marco-de-2022-389603457) | Regula software como dispositivo médico (SaMD). Não se aplica a software "exclusivamente para gerenciamento administrativo e financeiro" (art. 1º, § 2º, III), entre outras exceções | Ver abaixo |
 
-**Por que o NeuroCare fica fora da RDC 657/2022.** Nas Perguntas e Respostas da Anvisa, uma plataforma "que se limite a agenda, marcação, construção de prontuário eletrônico, registro de situação do paciente e comunicação" é descrita como fora das regras das RDC 185/2001 e 657/2022 ([Anvisa, P&R SaMD](https://www.gov.br/anvisa/pt-br/centraisdeconteudo/publicacoes/produtos-para-a-saude/manuais/software-como-dispositivo-medico-perguntas-e-respostas/@@display-file/file); nova versão de 2026 [anunciada aqui](https://www.gov.br/anvisa/pt-br/assuntos/noticias-anvisa/2026/anvisa-publica-nova-versao-de-perguntas-e-respostas-sobre-software-como-dispositivo-medico)). O enquadramento muda quando o software tem finalidade médica própria, como diagnosticar, triar ou indicar tratamento.
+**Por que o NeuroThay fica fora da RDC 657/2022.** Nas Perguntas e Respostas da Anvisa, uma plataforma "que se limite a agenda, marcação, construção de prontuário eletrônico, registro de situação do paciente e comunicação" é descrita como fora das regras das RDC 185/2001 e 657/2022 ([Anvisa, P&R SaMD](https://www.gov.br/anvisa/pt-br/centraisdeconteudo/publicacoes/produtos-para-a-saude/manuais/software-como-dispositivo-medico-perguntas-e-respostas/@@display-file/file); nova versão de 2026 [anunciada aqui](https://www.gov.br/anvisa/pt-br/assuntos/noticias-anvisa/2026/anvisa-publica-nova-versao-de-perguntas-e-respostas-sobre-software-como-dispositivo-medico)). O enquadramento muda quando o software tem finalidade médica própria, como diagnosticar, triar ou indicar tratamento.
 
-O NeuroCare evita isso por regra de produto, já registrada em `00_requisitos.md` e `04_mvp.md`:
+O NeuroThay evita isso por regra de produto, já registrada em `00_requisitos.md` e `04_mvp.md`:
 
 - nenhum diagnóstico, triagem, prescrição ou recomendação de tratamento gerada automaticamente;
 - os diagnósticos são **campos informados**, com a fonte registrada (responsável ou profissional);
@@ -283,7 +283,7 @@ flowchart LR
 A classificação usa só os itens de `00_requisitos.md` e se apoia na seção 2. A coluna "MVP" repete `04_mvp.md` para referência.
 
 - **Essencial para vender**: sem isso, a clínica nem considera o produto, porque todos os concorrentes têm.
-- **Diferencial**: é o que pode fazer a clínica escolher o NeuroCare.
+- **Diferencial**: é o que pode fazer a clínica escolher o NeuroThay.
 - **Pode esperar**: o valor existe, mas não decide o piloto.
 
 | Módulo / item | Classe | MVP | Justificativa |
@@ -304,7 +304,7 @@ A classificação usa só os itens de `00_requisitos.md` e se apoia na seção 2
 | 6. Atividades para casa e observações registradas pelos pais | Diferencial | Sim | Fecha o ciclo casa e clínica; poucos concorrentes destacam a observação dos pais |
 | **7. Gestão:** agenda, agendamento, controle de faltas, pacientes, funcionários | Essencial | Sim | Básico. Sem agenda, o registro de sessão não tem âncora |
 | 7. Indicadores de desempenho básicos | Essencial | Sim (básicos) | O gestor é quem compra |
-| 7. Controle financeiro e relatórios administrativos completos | **Essencial para vender em escala; pode esperar no piloto** | Fase 2 | Os concorrentes verticais têm TISS, repasse e financeiro. No piloto, o NeuroCare convive com o sistema atual da clínica. Para competir sozinho, precisa disso (ver "Pontos para decisão") |
+| 7. Controle financeiro e relatórios administrativos completos | **Essencial para vender em escala; pode esperar no piloto** | Fase 2 | Os concorrentes verticais têm TISS, repasse e financeiro. No piloto, o NeuroThay convive com o sistema atual da clínica. Para competir sozinho, precisa disso (ver "Pontos para decisão") |
 | **Segurança e LGPD:** isolamento, controle de acesso, criptografia, auditoria, histórico, backup, retenção | Essencial | Sim | Obrigação legal (LGPD, Lei 13.787/2018) |
 | Segurança verificável (auditoria de leitura, exportação a pedido do responsável, operador sem acesso clínico) | Diferencial | Sim | Raro de ver documentado nos concorrentes |
 | **Design e UX** simples, sem poluição visual | Diferencial | Sim | Na comparação com produtos que fazem tudo, a simplicidade pode decidir |
@@ -338,18 +338,20 @@ Um pedido no INPI tende a sofrer oposição ou indeferimento por colidência, e 
 
 Alternativas: "Pontos para decisão", item 1.
 
+**Decisão do idealizador (28/12/2026):** o produto passou a se chamar **NeuroThay**. Uma busca na web por "NeuroThay" não encontrou empresa, produto nem app com esse nome (os resultados mais próximos foram NeuroThera e NeuroThaw, empresas de biotecnologia e de dispositivos nos EUA). Antes de pedir o registro, ainda é preciso fazer uma busca de anterioridade no INPI nas classes 9, 42 e 44.
+
 ---
 
 ## Pontos para decisão
 
-1. **Nome comercial.** Manter "NeuroCare" só como codinome do repositório? Alternativas com **zero resultados** na busca rápida do INPI em 28/12/2026, sem avaliação de anterioridade fonética nem de domínio:
+1. **Nome comercial.** *Decidido em 28/12/2026: NeuroThay.* As alternativas avaliadas antes da decisão tinham **zero resultados** na busca rápida do INPI em 28/12/2026, sem avaliação de anterioridade fonética nem de domínio:
    - **Plurivo** (plural + vivo: equipe múltipla, criança única), [INPI: 0 resultados](https://servicos.busca.inpi.gov.br/marcas?q=plurivo);
    - **Evolumi** (evolução), [INPI: 0 resultados](https://servicos.busca.inpi.gov.br/marcas?q=evolumi);
    - **Cuidaplano** (descritivo), [INPI: 0 resultados](https://servicos.busca.inpi.gov.br/marcas?q=cuidaplano).
 
    "Atipicus" foi descartado: já existe um estúdio de produtos digitais para saúde com esse nome no Chile ([LinkedIn](https://www.linkedin.com/company/atipicus)). Antes de registrar, é preciso fazer busca profissional de anterioridade nas classes 9, 42 e 44.
 2. **Faturamento de convênio (TISS, guias, glosas).** O requisito fala em "controle financeiro", e `04_mvp.md` coloca "convênios" na fase 2, mas o padrão TISS não está explícito. A análise mostra que isso é básico para clínicas conveniadas. Ele entra no escopo da fase 2?
-3. **Coleta de dados ABA por tentativa e protocolos padronizados (VB-MAPP, ABLLS-R, Portage).** Não estão no requisito. Sem eles, clínicas centradas em ABA dificilmente adotam o NeuroCare. Decidir entre: (a) incluir no futuro; (b) focar em clínicas multidisciplinares não centradas em ABA. Protocolos de terceiros podem ter questões de licença: a ClinicAba, por exemplo, usa itens próprios "nos moldes de" e não reproduz os manuais ([ClinicAba](https://clinicaba.com.br/)).
+3. **Coleta de dados ABA por tentativa e protocolos padronizados (VB-MAPP, ABLLS-R, Portage).** Não estão no requisito. Sem eles, clínicas centradas em ABA dificilmente adotam o NeuroThay. Decidir entre: (a) incluir no futuro; (b) focar em clínicas multidisciplinares não centradas em ABA. Protocolos de terceiros podem ter questões de licença: a ClinicAba, por exemplo, usa itens próprios "nos moldes de" e não reproduz os manuais ([ClinicAba](https://clinicaba.com.br/)).
 4. **Lembretes e confirmação por WhatsApp.** Não estão no requisito. Reduzem faltas e aparecem em quase todos os concorrentes. Avaliar para depois do piloto.
 5. **Importação e migração de dados de outros sistemas.** Não está no requisito. Os concorrentes oferecem isso de graça (NeuroFlow, BAVI) ou cobram (Ninsaúde, R$ 1.200). Afeta o ciclo de venda.
 6. **Modelo e valores de preço** da seção 4.1: aprovar a cobrança por clínica em faixas de profissionais ativos, ou testar a cobrança por criança ativa no piloto.

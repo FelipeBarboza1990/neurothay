@@ -1,13 +1,13 @@
 -- =============================================================================
--- NeuroCare: esquema do banco de dados do MVP (PostgreSQL 16)
+-- NeuroThay: esquema do banco de dados do MVP (PostgreSQL 16)
 -- =============================================================================
 -- Documento de planejamento (Fase 0). Explicação completa em docs/06_banco_de_dados.md.
 --
 -- Como executar (banco vazio, usuário com permissão para criar papéis):
---   psql -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/schema.sql
+--   psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/schema.sql
 --
 -- Princípios aplicados em todo o arquivo:
---   * Um único banco e um único schema ("neurocare"); toda tabela de clínica tem
+--   * Um único banco e um único schema ("neurothay"); toda tabela de clínica tem
 --     clinica_id e Row-Level Security (RLS) ativada e forçada.
 --   * A aplicação informa a clínica de cada transação com
 --       SELECT set_config('app.clinica_id', '<uuid>', true);  -- equivale a SET LOCAL
@@ -30,17 +30,17 @@ BEGIN;
 -- -----------------------------------------------------------------------------
 -- 1. Papéis do banco
 -- -----------------------------------------------------------------------------
--- neurocare_owner      dono dos objetos; usado só pelas migrações (Alembic).
--- neurocare_app        API e worker em contexto de clínica. Sem BYPASSRLS.
--- neurocare_auth       módulo de identidade: login, refresh, convites, senha.
--- neurocare_plataforma operador da plataforma: cria clínicas, sem dado clínico.
+-- neurothay_owner      dono dos objetos; usado só pelas migrações (Alembic).
+-- neurothay_app        API e worker em contexto de clínica. Sem BYPASSRLS.
+-- neurothay_auth       módulo de identidade: login, refresh, convites, senha.
+-- neurothay_plataforma operador da plataforma: cria clínicas, sem dado clínico.
 -- Os usuários de login reais (um por serviço) recebem um destes papéis com
 -- GRANT ... TO <login>. Nenhum deles é superusuário nem tem BYPASSRLS.
 DO $$
 DECLARE
     papel text;
 BEGIN
-    FOREACH papel IN ARRAY ARRAY['neurocare_owner', 'neurocare_app', 'neurocare_auth', 'neurocare_plataforma'] LOOP
+    FOREACH papel IN ARRAY ARRAY['neurothay_owner', 'neurothay_app', 'neurothay_auth', 'neurothay_plataforma'] LOOP
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = papel) THEN
             EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', papel);
         END IF;
@@ -57,11 +57,11 @@ BEGIN
 END
 $$;
 
-CREATE SCHEMA neurocare AUTHORIZATION neurocare_owner;
-GRANT USAGE ON SCHEMA neurocare TO neurocare_app, neurocare_auth, neurocare_plataforma;
+CREATE SCHEMA neurothay AUTHORIZATION neurothay_owner;
+GRANT USAGE ON SCHEMA neurothay TO neurothay_app, neurothay_auth, neurothay_plataforma;
 
-SET LOCAL ROLE neurocare_owner;
-SET LOCAL search_path = neurocare;
+SET LOCAL ROLE neurothay_owner;
+SET LOCAL search_path = neurothay;
 
 -- -----------------------------------------------------------------------------
 -- 2. Funções de contexto e gatilhos genéricos
@@ -185,7 +185,7 @@ CREATE TABLE usuarios (
     atualizado_em      timestamptz NOT NULL DEFAULT now()
 );
 
--- Segredos de autenticação separados do perfil: só o papel neurocare_auth lê.
+-- Segredos de autenticação separados do perfil: só o papel neurothay_auth lê.
 CREATE TABLE credenciais_usuario (
     usuario_id               uuid PRIMARY KEY REFERENCES usuarios (id),
     senha_hash               text NOT NULL CHECK (senha_hash LIKE '$argon2id$%'),
@@ -1240,7 +1240,7 @@ BEGIN
     FOR t IN
         SELECT c.table_name
           FROM information_schema.columns c
-         WHERE c.table_schema = 'neurocare' AND c.column_name = 'atualizado_em'
+         WHERE c.table_schema = 'neurothay' AND c.column_name = 'atualizado_em'
     LOOP
         EXECUTE format('CREATE TRIGGER definir_atualizado_em BEFORE UPDATE ON %I
                         FOR EACH ROW EXECUTE FUNCTION definir_atualizado_em()', t);
@@ -1299,268 +1299,268 @@ CREATE TRIGGER somente_inclusao_truncate BEFORE TRUNCATE ON historico_alteracoes
 -- ENABLE liga a RLS; FORCE faz valer também para o dono das tabelas.
 -- Um papel sem política em uma tabela não enxerga nenhuma linha dela.
 
--- 19.1 Tabelas de clínica: uma política de isolamento para neurocare_app.
+-- 19.1 Tabelas de clínica: uma política de isolamento para neurothay_app.
 ALTER TABLE vinculos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vinculos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON vinculos TO neurocare_app
+CREATE POLICY isolamento_clinica ON vinculos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE profissionais ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profissionais FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON profissionais TO neurocare_app
+CREATE POLICY isolamento_clinica ON profissionais TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE criancas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE criancas FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON criancas TO neurocare_app
+CREATE POLICY isolamento_clinica ON criancas TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE responsaveis ENABLE ROW LEVEL SECURITY;
 ALTER TABLE responsaveis FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON responsaveis TO neurocare_app
+CREATE POLICY isolamento_clinica ON responsaveis TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE crianca_responsavel ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crianca_responsavel FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON crianca_responsavel TO neurocare_app
+CREATE POLICY isolamento_clinica ON crianca_responsavel TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE convites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE convites FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON convites TO neurocare_app
+CREATE POLICY isolamento_clinica ON convites TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE documentos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE documentos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON documentos TO neurocare_app
+CREATE POLICY isolamento_clinica ON documentos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE termos_consentimento ENABLE ROW LEVEL SECURITY;
 ALTER TABLE termos_consentimento FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON termos_consentimento TO neurocare_app
+CREATE POLICY isolamento_clinica ON termos_consentimento TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE consentimentos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE consentimentos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON consentimentos TO neurocare_app
+CREATE POLICY isolamento_clinica ON consentimentos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE perfil_crianca ENABLE ROW LEVEL SECURITY;
 ALTER TABLE perfil_crianca FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON perfil_crianca TO neurocare_app
+CREATE POLICY isolamento_clinica ON perfil_crianca TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE diagnosticos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE diagnosticos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON diagnosticos TO neurocare_app
+CREATE POLICY isolamento_clinica ON diagnosticos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE sensibilidades_sensoriais ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sensibilidades_sensoriais FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON sensibilidades_sensoriais TO neurocare_app
+CREATE POLICY isolamento_clinica ON sensibilidades_sensoriais TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE interesses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE interesses FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON interesses TO neurocare_app
+CREATE POLICY isolamento_clinica ON interesses TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE necessidades_adaptacao ENABLE ROW LEVEL SECURITY;
 ALTER TABLE necessidades_adaptacao FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON necessidades_adaptacao TO neurocare_app
+CREATE POLICY isolamento_clinica ON necessidades_adaptacao TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE equipe_crianca ENABLE ROW LEVEL SECURITY;
 ALTER TABLE equipe_crianca FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON equipe_crianca TO neurocare_app
+CREATE POLICY isolamento_clinica ON equipe_crianca TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE areas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE areas FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON areas TO neurocare_app
+CREATE POLICY isolamento_clinica ON areas TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE habilidades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE habilidades FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON habilidades TO neurocare_app
+CREATE POLICY isolamento_clinica ON habilidades TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE planos_terapeuticos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE planos_terapeuticos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON planos_terapeuticos TO neurocare_app
+CREATE POLICY isolamento_clinica ON planos_terapeuticos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE plano_frequencias ENABLE ROW LEVEL SECURITY;
 ALTER TABLE plano_frequencias FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON plano_frequencias TO neurocare_app
+CREATE POLICY isolamento_clinica ON plano_frequencias TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE objetivos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE objetivos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON objetivos TO neurocare_app
+CREATE POLICY isolamento_clinica ON objetivos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE objetivo_habilidades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE objetivo_habilidades FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON objetivo_habilidades TO neurocare_app
+CREATE POLICY isolamento_clinica ON objetivo_habilidades TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE estrategias ENABLE ROW LEVEL SECURITY;
 ALTER TABLE estrategias FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON estrategias TO neurocare_app
+CREATE POLICY isolamento_clinica ON estrategias TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE plano_adaptacoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE plano_adaptacoes FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON plano_adaptacoes TO neurocare_app
+CREATE POLICY isolamento_clinica ON plano_adaptacoes TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE salas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE salas FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON salas TO neurocare_app
+CREATE POLICY isolamento_clinica ON salas TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE disponibilidades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE disponibilidades FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON disponibilidades TO neurocare_app
+CREATE POLICY isolamento_clinica ON disponibilidades TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE series_agendamento ENABLE ROW LEVEL SECURITY;
 ALTER TABLE series_agendamento FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON series_agendamento TO neurocare_app
+CREATE POLICY isolamento_clinica ON series_agendamento TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE agendamentos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agendamentos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON agendamentos TO neurocare_app
+CREATE POLICY isolamento_clinica ON agendamentos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE sessoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sessoes FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON sessoes TO neurocare_app
+CREATE POLICY isolamento_clinica ON sessoes TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE sessao_objetivos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sessao_objetivos FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON sessao_objetivos TO neurocare_app
+CREATE POLICY isolamento_clinica ON sessao_objetivos TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE observacoes_profissionais ENABLE ROW LEVEL SECURITY;
 ALTER TABLE observacoes_profissionais FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON observacoes_profissionais TO neurocare_app
+CREATE POLICY isolamento_clinica ON observacoes_profissionais TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE observacoes_responsaveis ENABLE ROW LEVEL SECURITY;
 ALTER TABLE observacoes_responsaveis FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON observacoes_responsaveis TO neurocare_app
+CREATE POLICY isolamento_clinica ON observacoes_responsaveis TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE atividades_casa ENABLE ROW LEVEL SECURITY;
 ALTER TABLE atividades_casa FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON atividades_casa TO neurocare_app
+CREATE POLICY isolamento_clinica ON atividades_casa TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE comunicados ENABLE ROW LEVEL SECURITY;
 ALTER TABLE comunicados FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON comunicados TO neurocare_app
+CREATE POLICY isolamento_clinica ON comunicados TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE comunicado_destinatarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE comunicado_destinatarios FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON comunicado_destinatarios TO neurocare_app
+CREATE POLICY isolamento_clinica ON comunicado_destinatarios TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE relatorios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE relatorios FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON relatorios TO neurocare_app
+CREATE POLICY isolamento_clinica ON relatorios TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE solicitacoes_titular ENABLE ROW LEVEL SECURITY;
 ALTER TABLE solicitacoes_titular FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON solicitacoes_titular TO neurocare_app
+CREATE POLICY isolamento_clinica ON solicitacoes_titular TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE chaves_idempotencia ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chaves_idempotencia FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON chaves_idempotencia TO neurocare_app
+CREATE POLICY isolamento_clinica ON chaves_idempotencia TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE historico_alteracoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE historico_alteracoes FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON historico_alteracoes TO neurocare_app
+CREATE POLICY isolamento_clinica ON historico_alteracoes TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 ALTER TABLE ia_sugestoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ia_sugestoes FORCE ROW LEVEL SECURITY;
-CREATE POLICY isolamento_clinica ON ia_sugestoes TO neurocare_app
+CREATE POLICY isolamento_clinica ON ia_sugestoes TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
 -- 19.2 clinicas: a API só enxerga a própria clínica; a plataforma vê todas.
 ALTER TABLE clinicas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE clinicas FORCE ROW LEVEL SECURITY;
-CREATE POLICY propria_clinica ON clinicas TO neurocare_app
+CREATE POLICY propria_clinica ON clinicas TO neurothay_app
     USING (id = app_clinica_id());
-CREATE POLICY leitura_auth ON clinicas FOR SELECT TO neurocare_auth
+CREATE POLICY leitura_auth ON clinicas FOR SELECT TO neurothay_auth
     USING (true);   -- nome das clínicas na tela de escolha após o login
-CREATE POLICY gestao_plataforma ON clinicas TO neurocare_plataforma
+CREATE POLICY gestao_plataforma ON clinicas TO neurothay_plataforma
     USING (true) WITH CHECK (true);
 
 -- 19.3 Identidade global.
 ALTER TABLE usuarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE usuarios FORCE ROW LEVEL SECURITY;
 -- Na API: o próprio usuário e quem tem vínculo com a clínica atual.
-CREATE POLICY usuarios_da_clinica ON usuarios FOR SELECT TO neurocare_app
+CREATE POLICY usuarios_da_clinica ON usuarios FOR SELECT TO neurothay_app
     USING (id = app_usuario_id()
            OR EXISTS (SELECT 1 FROM vinculos v WHERE v.usuario_id = usuarios.id AND v.clinica_id = app_clinica_id()));
-CREATE POLICY proprio_usuario ON usuarios FOR UPDATE TO neurocare_app
+CREATE POLICY proprio_usuario ON usuarios FOR UPDATE TO neurothay_app
     USING (id = app_usuario_id()) WITH CHECK (id = app_usuario_id());
-CREATE POLICY identidade_auth ON usuarios TO neurocare_auth
+CREATE POLICY identidade_auth ON usuarios TO neurothay_auth
     USING (true) WITH CHECK (true);
 
 ALTER TABLE credenciais_usuario ENABLE ROW LEVEL SECURITY;
 ALTER TABLE credenciais_usuario FORCE ROW LEVEL SECURITY;
-CREATE POLICY identidade_auth ON credenciais_usuario TO neurocare_auth USING (true) WITH CHECK (true);
+CREATE POLICY identidade_auth ON credenciais_usuario TO neurothay_auth USING (true) WITH CHECK (true);
 
 ALTER TABLE sessoes_autenticacao ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sessoes_autenticacao FORCE ROW LEVEL SECURITY;
-CREATE POLICY identidade_auth ON sessoes_autenticacao TO neurocare_auth USING (true) WITH CHECK (true);
+CREATE POLICY identidade_auth ON sessoes_autenticacao TO neurothay_auth USING (true) WITH CHECK (true);
 
 ALTER TABLE tokens_redefinicao_senha ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tokens_redefinicao_senha FORCE ROW LEVEL SECURITY;
-CREATE POLICY identidade_auth ON tokens_redefinicao_senha TO neurocare_auth USING (true) WITH CHECK (true);
+CREATE POLICY identidade_auth ON tokens_redefinicao_senha TO neurothay_auth USING (true) WITH CHECK (true);
 
 ALTER TABLE operadores_plataforma ENABLE ROW LEVEL SECURITY;
 ALTER TABLE operadores_plataforma FORCE ROW LEVEL SECURITY;
-CREATE POLICY leitura_auth ON operadores_plataforma FOR SELECT TO neurocare_auth USING (true);
-CREATE POLICY leitura_plataforma ON operadores_plataforma FOR SELECT TO neurocare_plataforma USING (true);
+CREATE POLICY leitura_auth ON operadores_plataforma FOR SELECT TO neurothay_auth USING (true);
+CREATE POLICY leitura_plataforma ON operadores_plataforma FOR SELECT TO neurothay_plataforma USING (true);
 
 -- 19.4 Exceções controladas para o módulo de identidade e a plataforma.
 -- Login: depois de validar a senha, o auth define app.usuario_id e lista os
 -- vínculos só daquele usuário.
-CREATE POLICY vinculos_do_usuario ON vinculos FOR SELECT TO neurocare_auth
+CREATE POLICY vinculos_do_usuario ON vinculos FOR SELECT TO neurothay_auth
     USING (usuario_id = app_usuario_id());
 -- Aceite de convite: o auth localiza o convite pelo hash do token (sem clínica ainda).
-CREATE POLICY convites_auth_leitura ON convites FOR SELECT TO neurocare_auth USING (true);
-CREATE POLICY convites_auth_aceite ON convites FOR UPDATE TO neurocare_auth USING (true) WITH CHECK (true);
+CREATE POLICY convites_auth_leitura ON convites FOR SELECT TO neurothay_auth USING (true);
+CREATE POLICY convites_auth_aceite ON convites FOR UPDATE TO neurothay_auth USING (true) WITH CHECK (true);
 -- A plataforma só pode convidar o primeiro gestor de uma clínica.
-CREATE POLICY convite_gestor_plataforma ON convites FOR INSERT TO neurocare_plataforma
+CREATE POLICY convite_gestor_plataforma ON convites FOR INSERT TO neurothay_plataforma
     WITH CHECK (perfil = 'gestor');
-CREATE POLICY convites_plataforma_leitura ON convites FOR SELECT TO neurocare_plataforma
+CREATE POLICY convites_plataforma_leitura ON convites FOR SELECT TO neurothay_plataforma
     USING (perfil = 'gestor');
 
 -- 19.5 Auditoria: a clínica lê e grava a própria trilha; auth e plataforma só gravam
 -- (a plataforma lê apenas os eventos sem clínica, que são dela).
 ALTER TABLE auditoria ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auditoria FORCE ROW LEVEL SECURITY;
-CREATE POLICY auditoria_clinica_leitura ON auditoria FOR SELECT TO neurocare_app
+CREATE POLICY auditoria_clinica_leitura ON auditoria FOR SELECT TO neurothay_app
     USING (clinica_id = app_clinica_id());
-CREATE POLICY auditoria_clinica_inclusao ON auditoria FOR INSERT TO neurocare_app
+CREATE POLICY auditoria_clinica_inclusao ON auditoria FOR INSERT TO neurothay_app
     WITH CHECK (clinica_id = app_clinica_id());
-CREATE POLICY auditoria_auth_inclusao ON auditoria FOR INSERT TO neurocare_auth
+CREATE POLICY auditoria_auth_inclusao ON auditoria FOR INSERT TO neurothay_auth
     WITH CHECK (true);
-CREATE POLICY auditoria_plataforma_inclusao ON auditoria FOR INSERT TO neurocare_plataforma
+CREATE POLICY auditoria_plataforma_inclusao ON auditoria FOR INSERT TO neurothay_plataforma
     WITH CHECK (operador_plataforma);
-CREATE POLICY auditoria_plataforma_leitura ON auditoria FOR SELECT TO neurocare_plataforma
+CREATE POLICY auditoria_plataforma_leitura ON auditoria FOR SELECT TO neurothay_plataforma
     USING (clinica_id IS NULL);
 
 -- -----------------------------------------------------------------------------
@@ -1576,7 +1576,7 @@ GRANT SELECT, INSERT, UPDATE ON
     disponibilidades, series_agendamento, agendamentos, sessoes, sessao_objetivos,
     observacoes_profissionais, observacoes_responsaveis, atividades_casa, comunicados,
     comunicado_destinatarios, relatorios, solicitacoes_titular, chaves_idempotencia, ia_sugestoes
-TO neurocare_app;
+TO neurothay_app;
 -- DELETE só em itens de lista editáveis (o gatilho de histórico guarda a linha
 -- apagada), em objetivos de plano em rascunho (o gatilho do plano barra os
 -- demais) e em chaves de idempotência expiradas.
@@ -1584,32 +1584,32 @@ GRANT DELETE ON
     sensibilidades_sensoriais, interesses, necessidades_adaptacao, plano_frequencias, objetivos,
     objetivo_habilidades, estrategias, plano_adaptacoes, disponibilidades, sessao_objetivos,
     chaves_idempotencia
-TO neurocare_app;
-GRANT SELECT ON clinicas TO neurocare_app;
-GRANT UPDATE (nome, razao_social, fuso_horario, encarregado_nome, encarregado_email, configuracoes) ON clinicas TO neurocare_app;
-GRANT SELECT ON usuarios TO neurocare_app;
-GRANT UPDATE (nome, telefone) ON usuarios TO neurocare_app;
-GRANT SELECT, INSERT ON auditoria, historico_alteracoes TO neurocare_app;
+TO neurothay_app;
+GRANT SELECT ON clinicas TO neurothay_app;
+GRANT UPDATE (nome, razao_social, fuso_horario, encarregado_nome, encarregado_email, configuracoes) ON clinicas TO neurothay_app;
+GRANT SELECT ON usuarios TO neurothay_app;
+GRANT UPDATE (nome, telefone) ON usuarios TO neurothay_app;
+GRANT SELECT, INSERT ON auditoria, historico_alteracoes TO neurothay_app;
 
 -- Identidade.
-GRANT SELECT, INSERT, UPDATE ON usuarios, credenciais_usuario, sessoes_autenticacao, tokens_redefinicao_senha TO neurocare_auth;
-GRANT SELECT ON operadores_plataforma, clinicas, vinculos TO neurocare_auth;
-GRANT SELECT, UPDATE (aceito_em, aceito_por_usuario_id) ON convites TO neurocare_auth;
-GRANT INSERT ON auditoria TO neurocare_auth;
+GRANT SELECT, INSERT, UPDATE ON usuarios, credenciais_usuario, sessoes_autenticacao, tokens_redefinicao_senha TO neurothay_auth;
+GRANT SELECT ON operadores_plataforma, clinicas, vinculos TO neurothay_auth;
+GRANT SELECT, UPDATE (aceito_em, aceito_por_usuario_id) ON convites TO neurothay_auth;
+GRANT INSERT ON auditoria TO neurothay_auth;
 
 -- Plataforma: clínicas, convite do primeiro gestor e a própria auditoria. Nada clínico.
-GRANT SELECT, INSERT, UPDATE ON clinicas TO neurocare_plataforma;
-GRANT SELECT, INSERT ON convites TO neurocare_plataforma;
-GRANT SELECT ON operadores_plataforma TO neurocare_plataforma;
-GRANT SELECT, INSERT ON auditoria TO neurocare_plataforma;
+GRANT SELECT, INSERT, UPDATE ON clinicas TO neurothay_plataforma;
+GRANT SELECT, INSERT ON convites TO neurothay_plataforma;
+GRANT SELECT ON operadores_plataforma TO neurothay_plataforma;
+GRANT SELECT, INSERT ON auditoria TO neurothay_plataforma;
 
 -- Funções de contexto usadas nas políticas.
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA neurocare FROM PUBLIC;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA neurothay FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app_clinica_id(), app_usuario_id(), app_request_id()
-    TO neurocare_app, neurocare_auth, neurocare_plataforma;
+    TO neurothay_app, neurothay_auth, neurothay_plataforma;
 GRANT EXECUTE ON FUNCTION definir_atualizado_em(), registrar_alteracao(), impedir_alteracao_registro(),
     impedir_alteracao_plano_fechado(), validar_medida_sessao(), definir_objetivo_base()
-    TO neurocare_app, neurocare_auth, neurocare_plataforma;
+    TO neurothay_app, neurothay_auth, neurothay_plataforma;
 
 -- -----------------------------------------------------------------------------
 -- 21. Conflitos de agenda no banco (quando btree_gist existir)

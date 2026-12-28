@@ -1,32 +1,32 @@
 # 9. Segurança e LGPD
 
-Este documento mapeia o NeuroCare na Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018) e descreve as ameaças, os controles e os fluxos de direitos dos titulares. Ele complementa [`05_arquitetura.md`](05_arquitetura.md) (como os controles são construídos) e [`06_banco_de_dados.md`](06_banco_de_dados.md) (isolamento, cifra e retenção no banco).
+Este documento mapeia o NeuroThay na Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018) e descreve as ameaças, os controles e os fluxos de direitos dos titulares. Ele complementa [`05_arquitetura.md`](05_arquitetura.md) (como os controles são construídos) e [`06_banco_de_dados.md`](06_banco_de_dados.md) (isolamento, cifra e retenção no banco).
 
 > **Aviso.** Este é um documento técnico de planejamento, não um parecer jurídico. Os itens marcados com **[revisão jurídica]** precisam ser validados por advogado com experiência em proteção de dados e saúde **antes do piloto com dados reais**. A lista consolidada está na seção 9.12.
 
 ## 9.1 O que está em jogo
 
-O NeuroCare trata **dados de saúde de crianças**: diagnósticos, nível de suporte, comportamento, evolução terapêutica. Isso é dado pessoal sensível (LGPD, art. 5º, II) de titulares que a lei protege de forma especial (art. 14). Um vazamento pode expor a criança a discriminação por toda a vida, e a família não tem como "trocar" um diagnóstico como troca uma senha. Por isso a segurança vem antes da conveniência em todas as decisões deste projeto.
+O NeuroThay trata **dados de saúde de crianças**: diagnósticos, nível de suporte, comportamento, evolução terapêutica. Isso é dado pessoal sensível (LGPD, art. 5º, II) de titulares que a lei protege de forma especial (art. 14). Um vazamento pode expor a criança a discriminação por toda a vida, e a família não tem como "trocar" um diagnóstico como troca uma senha. Por isso a segurança vem antes da conveniência em todas as decisões deste projeto.
 
 ## 9.2 Papéis na LGPD
 
 | Papel (LGPD) | Quem | Fundamento | Consequência prática |
 |---|---|---|---|
 | **Controlador** | Cada clínica cliente | Art. 5º, VI: decide sobre o tratamento (quem atender, o que registrar, por quanto tempo) | Define as bases legais, atende os titulares, comunica incidentes à ANPD, indica o seu encarregado |
-| **Operador** | NeuroCare | Art. 5º, VII, e art. 39: trata os dados em nome da clínica e segundo as instruções dela | Só trata os dados para prestar o serviço; responde solidariamente se descumprir a lei ou as instruções (art. 42, § 1º, I) |
-| **Suboperadores** | AWS (infraestrutura em São Paulo), Amazon SES (e-mail); na fase 2, o provedor de LLM | Contratados pelo NeuroCare com autorização da clínica no contrato | Lista pública e atualizada; troca de suboperador avisada à clínica com antecedência |
-| **Encarregado** | Um da clínica; um do NeuroCare | Art. 41 e Resolução CD/ANPD nº 18/2024 | Canal de contato com titulares e ANPD. A dispensa para agentes de pequeno porte (Resolução CD/ANPD nº 2/2022) não vale quando o tratamento é de alto risco, e tratar dados sensíveis de crianças é um dos critérios de alto risco da própria resolução **[revisão jurídica]** |
+| **Operador** | NeuroThay | Art. 5º, VII, e art. 39: trata os dados em nome da clínica e segundo as instruções dela | Só trata os dados para prestar o serviço; responde solidariamente se descumprir a lei ou as instruções (art. 42, § 1º, I) |
+| **Suboperadores** | AWS (infraestrutura em São Paulo), Amazon SES (e-mail); na fase 2, o provedor de LLM | Contratados pelo NeuroThay com autorização da clínica no contrato | Lista pública e atualizada; troca de suboperador avisada à clínica com antecedência |
+| **Encarregado** | Um da clínica; um do NeuroThay | Art. 41 e Resolução CD/ANPD nº 18/2024 | Canal de contato com titulares e ANPD. A dispensa para agentes de pequeno porte (Resolução CD/ANPD nº 2/2022) não vale quando o tratamento é de alto risco, e tratar dados sensíveis de crianças é um dos critérios de alto risco da própria resolução **[revisão jurídica]** |
 | **Titulares** | Crianças (representadas pelos responsáveis legais), responsáveis, profissionais e funcionários | Art. 5º, V | Direitos do art. 18 (seção 9.8) |
 
-**Situação a confirmar [revisão jurídica]:** a identidade de login é global (uma pessoa pode ter vínculo com mais de uma clínica). Para os dados de conta e de segurança (e-mail, hash de senha, logs de acesso), o NeuroCare pode ser considerado **controlador**, e não operador. A proposta é tratar esse conjunto como controlado pelo NeuroCare, com política de privacidade própria da plataforma.
+**Situação a confirmar [revisão jurídica]:** a identidade de login é global (uma pessoa pode ter vínculo com mais de uma clínica). Para os dados de conta e de segurança (e-mail, hash de senha, logs de acesso), o NeuroThay pode ser considerado **controlador**, e não operador. A proposta é tratar esse conjunto como controlado pelo NeuroThay, com política de privacidade própria da plataforma.
 
-### Contrato de tratamento de dados (DPA) entre clínica e NeuroCare
+### Contrato de tratamento de dados (DPA) entre clínica e NeuroThay
 
 Assinado antes de qualquer dado real entrar no sistema. Conteúdo mínimo proposto:
 
 1. Objeto, finalidade e duração do tratamento; categorias de dados e de titulares (seção 9.4).
 2. Tratamento só conforme as instruções documentadas da clínica (art. 39).
-3. Confidencialidade da equipe NeuroCare e ausência de acesso ao conteúdo clínico (garantido tecnicamente, seção 9.6).
+3. Confidencialidade da equipe NeuroThay e ausência de acesso ao conteúdo clínico (garantido tecnicamente, seção 9.6).
 4. Medidas de segurança (este documento, seção 9.6) e direito de a clínica auditar ou receber relatórios.
 5. Lista de suboperadores, localização dos dados (Brasil, região sa-east-1) e regra para trocar suboperador.
 6. Comunicação de incidente à clínica **em até 24 horas** após a confirmação (para a clínica cumprir os 3 dias úteis da ANPD).
@@ -51,7 +51,7 @@ Assinado antes de qualquer dado real entrar no sistema. Conteúdo mínimo propos
 
 ### Regras específicas para crianças (art. 14)
 
-| Exigência | Como o NeuroCare atende |
+| Exigência | Como o NeuroThay atende |
 |---|---|
 | Melhor interesse da criança (caput) | Minimização: a equipe só vê crianças que atende; o gestor e a recepção não veem conteúdo clínico; nenhum uso comercial dos dados |
 | Consentimento específico e em destaque de um dos pais ou do responsável legal (§ 1º) | Termo por finalidade, em tela própria (não misturado a "aceito os termos de uso"), só para quem é `representante_legal` |
@@ -92,7 +92,7 @@ Assinado antes de qualquer dado real entrar no sistema. Conteúdo mínimo propos
 | I | URL assinada repassada | Responsável encaminha o link do relatório | Validade de 5 min; nova URL a cada download, gerada após checagem de permissão | Baixo |
 | I | Celular compartilhado da família | Outra pessoa abre o portal | Service worker não guarda dado clínico; sessão expira; PWA pede login após inatividade | Médio |
 | I | Conteúdo clínico por e-mail | E-mail "o relatório do Lucas está pronto: diagnóstico..." | E-mails só avisam que há novidade e levam ao portal | Muito baixo |
-| I | Operador da plataforma lê dado clínico | Suporte curioso | Papel `neurocare_plataforma` sem acesso às tabelas clínicas; produção sem acesso humano direto ao banco (seção 9.10) | Baixo |
+| I | Operador da plataforma lê dado clínico | Suporte curioso | Papel `neurothay_plataforma` sem acesso às tabelas clínicas; produção sem acesso humano direto ao banco (seção 9.10) | Baixo |
 | **D**enial of service (negação de serviço) | Força bruta no login | Robô testando senhas | Limites por IP e por conta; WAF; bloqueio progressivo | Baixo |
 | D | Requisições caras | Pedir a agenda de 5 anos ou exportações repetidas | Intervalo máximo de 31 dias; paginação; 3 exportações por dia; PDFs no worker | Baixo |
 | **E**levation of privilege (elevação de privilégio) | Recepção acessa conteúdo clínico | Chamar a rota clínica direto pela API | Matriz de permissões no servidor, não só na tela; testes gerados do `openapi.yaml` | Baixo |
@@ -155,17 +155,17 @@ flowchart LR
 | Conselho profissional | Extravio, furto ou roubo de prontuário de fonoaudiologia: registrar ocorrência e informar o Conselho Regional | Resolução CFFa nº 777/2025, art. 18 |
 | Registro | Todo incidente com dado pessoal, comunicado ou não, fica registrado por no mínimo 5 anos | Resolução CD/ANPD nº 15/2024, art. 10 |
 
-O fato de dados sensíveis de crianças estarem envolvidos é, por si, um forte indicativo de risco relevante. A avaliação de cada caso cabe à clínica, com apoio do NeuroCare **[revisão jurídica]**.
+O fato de dados sensíveis de crianças estarem envolvidos é, por si, um forte indicativo de risco relevante. A avaliação de cada caso cabe à clínica, com apoio do NeuroThay **[revisão jurídica]**.
 
 ## 9.8 Direitos dos titulares
 
-Os direitos da criança são exercidos pelo representante legal. O pedido é feito no portal (`Privacidade`) ou diretamente à clínica, que é a controladora e responde. O NeuroCare fornece as ferramentas.
+Os direitos da criança são exercidos pelo representante legal. O pedido é feito no portal (`Privacidade`) ou diretamente à clínica, que é a controladora e responde. O NeuroThay fornece as ferramentas.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant R as Responsável (portal)
-    participant API as NeuroCare
+    participant API as NeuroThay
     participant G as Gestor da clínica
     R->>API: POST /v1/portal/solicitacoes {tipo, crianca_id}
     API->>API: Confere vínculo e representante_legal e calcula o prazo
@@ -225,7 +225,7 @@ A IA só entra depois do piloto, cumpridas as quatro condições de `04_mvp.md` 
 |---|---|
 | 1 | DPA assinado com cada clínica piloto (seção 9.2) |
 | 2 | Termos de consentimento e política de privacidade da clínica revisados por advogado |
-| 3 | Encarregado da clínica e do NeuroCare indicados e publicados |
+| 3 | Encarregado da clínica e do NeuroThay indicados e publicados |
 | 4 | RIPD (art. 38) elaborado para o tratamento de dados de saúde de crianças |
 | 5 | Checklist OWASP ASVS nível 2 concluído (etapa 8 de `11_plano_desenvolvimento.md`) e teste de intrusão externo, se o orçamento permitir |
 | 6 | Teste de restauração aprovado e plano de incidentes simulado |
@@ -236,7 +236,7 @@ A IA só entra depois do piloto, cumpridas as quatro condições de `04_mvp.md` 
 | # | Ponto | Proposta técnica atual |
 |---|---|---|
 | 1 | Base legal principal para os dados de saúde da criança (tutela da saúde, consentimento do art. 14, § 1º, ou ambos) e efeito da revogação | Tutela da saúde para o atendimento, obrigação regulatória para a guarda, e consentimento específico registrado (seção 9.3) |
-| 2 | NeuroCare como controlador dos dados de conta e segurança (identidade global) | Sim, com política de privacidade própria |
+| 2 | NeuroThay como controlador dos dados de conta e segurança (identidade global) | Sim, com política de privacidade própria |
 | 3 | Dispensa de encarregado para clínicas pequenas diante do alto risco (dados sensíveis de crianças) | Recomendar que toda clínica indique encarregado |
 | 4 | Prazo único de 20 anos para todo o prontuário multidisciplinar | Adotar o maior prazo aplicável (seção 6.11) |
 | 5 | Validade do registro eletrônico: assinatura eletrônica avançada ou qualificada (Resolução CFFa nº 777/2025, art. 6º; Lei nº 14.063/2020) | Avaliar se 2FA + hash do conteúdo ao finalizar atende; senão, integrar certificado ICP-Brasil |

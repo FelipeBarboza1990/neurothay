@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: NeuroCare API
+  title: NeuroThay API
   version: 1.0.0-planejamento
-  summary: API REST do NeuroCare (MVP), plataforma para clínicas multidisciplinares que atendem crianças atípicas.
+  summary: API REST do NeuroThay (MVP), plataforma para clínicas multidisciplinares que atendem crianças atípicas.
   description: |
     Contrato planejado na Fase 0. Explicação das convenções em `docs/07_api.md`.
 
@@ -17,7 +17,7 @@ info:
     name: Proprietária (planejamento)
     identifier: LicenseRef-Proprietary
 servers:
-  - url: https://api.neurocare.example/v1
+  - url: https://api.neurothay.example/v1
     description: Produção (região sa-east-1). Domínio ilustrativo.
   - url: http://localhost:8000/v1
     description: Desenvolvimento local (Docker Compose).
@@ -350,7 +350,7 @@ paths:
         '4XX': { $ref: '#/components/responses/Erro' }
 
   # ---------------------------------------------------------------------------
-  # Plataforma (operador NeuroCare): sem acesso a dado clínico
+  # Plataforma (operador NeuroThay): sem acesso a dado clínico
   # ---------------------------------------------------------------------------
   /plataforma/clinicas:
     get:
@@ -3225,7 +3225,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problema' }
           example:
-            type: https://neurocare.example/problemas/validacao
+            type: https://neurothay.example/problemas/validacao
             title: Dados inválidos
             status: 422
             detail: 2 campos com problema

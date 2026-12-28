@@ -10,7 +10,7 @@ O MVP serve para validar o produto com **1 a 3 clínicas piloto**, com dados rea
 | Recepção | Secretaria | Agenda, cadastro administrativo da criança e dos responsáveis, controle de faltas. Sem acesso ao conteúdo clínico |
 | Profissional | Psicólogo, fonoaudiólogo, TO, fisioterapeuta, psicopedagogo, analista do comportamento ou outro profissional habilitado | Só as crianças de cuja equipe faz parte: perfil, plano, sessões, evolução e relatórios |
 | Responsável | Pai, mãe ou representante legal | Portal da sua criança: o que a clínica liberou, mais as próprias observações |
-| Operador da plataforma | Equipe NeuroCare | Cria clínicas e dá suporte. **Sem** acesso aos dados clínicos (requisito técnico de um SaaS, não é uma funcionalidade para a clínica) |
+| Operador da plataforma | Equipe NeuroThay | Cria clínicas e dá suporte. **Sem** acesso aos dados clínicos (requisito técnico de um SaaS, não é uma funcionalidade para a clínica) |
 
 O acesso clínico depende do vínculo do profissional com a **equipe da criança**, e não só do perfil. Isso atende ao "cada profissional com permissões específicas" e à minimização de acesso da LGPD.
 

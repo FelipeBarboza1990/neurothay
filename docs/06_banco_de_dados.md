@@ -6,7 +6,7 @@ Este documento explica o modelo de dados do MVP. O DDL completo está em [`banco
 
 | Item | Valor |
 |---|---|
-| Banco | PostgreSQL 16, um banco, um schema (`neurocare`) |
+| Banco | PostgreSQL 16, um banco, um schema (`neurothay`) |
 | Tabelas | 46: 45 do MVP + `ia_sugestoes` (fase 2, criada desde já e sem uso no MVP) |
 | Tabelas de clínica (com `clinica_id` obrigatório e RLS de isolamento) | 39 |
 | Tabelas globais | 7: `clinicas`, `usuarios`, `credenciais_usuario`, `operadores_plataforma`, `sessoes_autenticacao`, `tokens_redefinicao_senha`, `auditoria` |
@@ -47,7 +47,7 @@ Essas colunas não se repetem no dicionário da seção 6.7.
 
 ```mermaid
 sequenceDiagram
-    participant API as API (papel neurocare_app)
+    participant API as API (papel neurothay_app)
     participant PG as PostgreSQL
     API->>PG: BEGIN
     API->>PG: SELECT set_config('app.clinica_id', clínica do token, true)
@@ -67,10 +67,10 @@ sequenceDiagram
 
 | Papel | Usado por | Pode | Não pode |
 |---|---|---|---|
-| `neurocare_owner` | Migrações (Alembic) | Criar e alterar objetos | Ler dados de clínica (RLS forçada e nenhuma política para ele) |
-| `neurocare_app` | API e worker, sempre com uma clínica na transação | Ler e gravar as 39 tabelas de clínica da própria clínica; `DELETE` só em itens de lista editáveis | Ver outra clínica; ler `credenciais_usuario`; apagar dado clínico; alterar auditoria |
-| `neurocare_auth` | Módulo de identidade (login, refresh, convites, senha) | Ler e gravar identidade; ler os vínculos **do usuário já autenticado** (`app.usuario_id`); localizar convite pelo hash do token | Ler qualquer dado de criança |
-| `neurocare_plataforma` | Painel do operador NeuroCare | Criar e suspender clínicas; convidar o primeiro gestor; gravar a própria auditoria | Ler qualquer tabela clínica (teste 14) |
+| `neurothay_owner` | Migrações (Alembic) | Criar e alterar objetos | Ler dados de clínica (RLS forçada e nenhuma política para ele) |
+| `neurothay_app` | API e worker, sempre com uma clínica na transação | Ler e gravar as 39 tabelas de clínica da própria clínica; `DELETE` só em itens de lista editáveis | Ver outra clínica; ler `credenciais_usuario`; apagar dado clínico; alterar auditoria |
+| `neurothay_auth` | Módulo de identidade (login, refresh, convites, senha) | Ler e gravar identidade; ler os vínculos **do usuário já autenticado** (`app.usuario_id`); localizar convite pelo hash do token | Ler qualquer dado de criança |
+| `neurothay_plataforma` | Painel do operador NeuroThay | Criar e suspender clínicas; convidar o primeiro gestor; gravar a própria auditoria | Ler qualquer tabela clínica (teste 14) |
 
 Cada serviço conecta com um usuário de login próprio, membro de um desses papéis. Correções de dados que precisem atravessar clínicas usam um papel de manutenção com `BYPASSRLS`, sem login permanente, ativado só durante a janela de manutenção e com registro em auditoria (ver `09_seguranca_lgpd.md`).
 
@@ -441,7 +441,7 @@ stateDiagram-v2
 | `clinicas` | Plataforma | Cada cliente (tenant) | Todos da clínica; operador | Contrato + 5 anos |
 | `usuarios` | Identidade | Identidade global (uma pessoa, várias clínicas) | Próprio usuário; colegas da mesma clínica | Enquanto houver vínculo; depois anonimização |
 | `credenciais_usuario` | Identidade | Hash Argon2id, segredo TOTP cifrado, códigos de recuperação | Só o módulo de identidade | Enquanto a conta existir |
-| `operadores_plataforma` | Identidade | Quem é operador NeuroCare | Identidade e plataforma | Enquanto ativo |
+| `operadores_plataforma` | Identidade | Quem é operador NeuroThay | Identidade e plataforma | Enquanto ativo |
 | `sessoes_autenticacao` | Identidade | Refresh tokens com rotação e detecção de reuso | Só identidade | 90 dias após expirar |
 | `tokens_redefinicao_senha` | Identidade | Links de redefinição de senha (hash) | Só identidade | 30 dias |
 | `vinculos` | Acesso | Usuário × clínica × perfil | Gestor; identidade (do próprio usuário) | Prontuário (prova de quem tinha acesso) |
@@ -716,7 +716,7 @@ O prontuário pertence à clínica (controladora) e tem retenção mínima defin
 | Contas de usuário sem nenhum vínculo ativo | 5 anos após o fim do último vínculo | Anonimização de `usuarios` (nome e e-mail substituídos); a autoria nos registros clínicos fica preservada por `profissionais` |
 | Auditoria não clínica (login, configurações) | 5 anos | Eliminação |
 | Sessões de autenticação, tokens, chaves de idempotência | 24 horas a 90 dias | Eliminação por job |
-| Dados da clínica após o fim do contrato | Exportação completa entregue à clínica; 90 dias de carência | Eliminação no NeuroCare (a guarda do prontuário passa a ser da clínica) |
+| Dados da clínica após o fim do contrato | Exportação completa entregue à clínica; 90 dias de carência | Eliminação no NeuroThay (a guarda do prontuário passa a ser da clínica) |
 | Backups | 35 dias (PITR) + mensais por 12 meses | Expiram sozinhos; dados eliminados somem dos backups no fim desse ciclo |
 
 **Como se elimina.** Um job anual lista as crianças cujo último registro passou do prazo e cria uma tarefa para o gestor confirmar. Confirmada, a eliminação roda em uma transação com o papel de manutenção, apaga os objetos no armazenamento e registra na auditoria só a contagem e os IDs (sem conteúdo). Pedido de eliminação feito pelo responsável **antes** do prazo é respondido com base no art. 16, I da LGPD: o prontuário é retido, e os dados tratados só com base em consentimento (por exemplo, uso de IA, na fase 2) são eliminados.
@@ -734,25 +734,25 @@ O prontuário pertence à clínica (controladora) e tem retenção mínima defin
 
 - O `schema.sql` é a **referência** do modelo. Na etapa 2 do plano, ele vira a migração inicial do Alembic; cada mudança seguinte é uma migração nova, revisada no PR.
 - Migrações em produção seguem o padrão *expandir e contrair*: adicionar coluna anulável, preencher, depois tornar obrigatória, para não travar tabelas grandes.
-- **Teste de RLS obrigatório na CI:** uma consulta ao catálogo falha o build se existir tabela no schema `neurocare` sem `relrowsecurity` e `relforcerowsecurity`, ou tabela com `clinica_id` sem política para `neurocare_app`. Além disso, um teste pytest parametrizado por tabela repete o cenário do `teste_rls.sql` (clínica A × clínica B) para cada tabela nova.
+- **Teste de RLS obrigatório na CI:** uma consulta ao catálogo falha o build se existir tabela no schema `neurothay` sem `relrowsecurity` e `relforcerowsecurity`, ou tabela com `clinica_id` sem política para `neurothay_app`. Além disso, um teste pytest parametrizado por tabela repete o cenário do `teste_rls.sql` (clínica A × clínica B) para cada tabela nova.
 
 ```sql
 -- Consulta usada pela CI: deve devolver zero linhas
 SELECT c.relname
   FROM pg_class c
- WHERE c.relnamespace = 'neurocare'::regnamespace AND c.relkind = 'r'
+ WHERE c.relnamespace = 'neurothay'::regnamespace AND c.relkind = 'r'
    AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity
         OR (EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'clinica_id' AND a.attnotnull)
             AND NOT EXISTS (SELECT 1 FROM pg_policies p
-                             WHERE p.schemaname = 'neurocare' AND p.tablename = c.relname
-                               AND 'neurocare_app' = ANY (p.roles))));
+                             WHERE p.schemaname = 'neurothay' AND p.tablename = c.relname
+                               AND 'neurothay_app' = ANY (p.roles))));
 ```
 
 ## 6.14 Verificação executada
 
 **Ambiente:** PostgreSQL 16.2 (x86_64, Windows; binários do pacote Python `pgserver` 0.1.4), banco vazio, `initdb` padrão. O Docker não estava disponível na máquina; o binário usado não traz as extensões contrib, o que exercitou o caminho "sem `btree_gist`" do script.
 
-**1. Criação do esquema:** `psql -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/schema.sql` terminou com `COMMIT` e o aviso esperado:
+**1. Criação do esquema:** `psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/schema.sql` terminou com `COMMIT` e o aviso esperado:
 
 ```text
 NOTICE:  btree_gist ausente: conflito de agenda verificado na aplicação
@@ -761,7 +761,7 @@ COMMIT
 
 Conferência no catálogo: 46 tabelas, 46 com RLS ativada e forçada, 60 políticas, 163 índices, 129 FKs, 166 CHECKs, 75 gatilhos.
 
-**2. Teste de isolamento:** `psql -X -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/teste_rls.sql` (papéis de login comuns, sem superusuário e sem `BYPASSRLS`):
+**2. Teste de isolamento:** `psql -X -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/teste_rls.sql` (papéis de login comuns, sem superusuário e sem `BYPASSRLS`):
 
 ```text
 NOTICE:  OK 1: papel atual = teste_api, sem SUPERUSER e sem BYPASSRLS
@@ -786,7 +786,7 @@ NOTICE:  OK 14: operador da plataforma sem acesso a criancas (permission denied 
 --- Todas as verificações passaram; desfazendo os dados de teste ---
 ```
 
-**3. Regras de domínio** (roteiro descartável, mesmo banco, papel `neurocare_app`): `objetivo_base_id` preenchido na primeira versão; objetivo de plano vigente recusa mudança de descrição e aceita mudança de status; estratégia nova em plano vigente recusada; plano substituído imutável; cancelamento sem justificativa recusado; medida 9 numa escala 0 a 4 recusada; segunda sessão para o mesmo agendamento recusada; histórico da sessão finalizada registrou só `status`, `finalizada_em` e `observacoes_cifrado`; segundo consentimento ativo para a mesma finalidade recusado. Um erro encontrado nessa etapa foi corrigido: as regras "justificativa obrigatória" usavam `length(btrim(x)) > 0`, que passa quando `x` é nulo (o `CHECK` aceita `NULL`); passaram a usar `coalesce(..., 0) > 0`.
+**3. Regras de domínio** (roteiro descartável, mesmo banco, papel `neurothay_app`): `objetivo_base_id` preenchido na primeira versão; objetivo de plano vigente recusa mudança de descrição e aceita mudança de status; estratégia nova em plano vigente recusada; plano substituído imutável; cancelamento sem justificativa recusado; medida 9 numa escala 0 a 4 recusada; segunda sessão para o mesmo agendamento recusada; histórico da sessão finalizada registrou só `status`, `finalizada_em` e `observacoes_cifrado`; segundo consentimento ativo para a mesma finalidade recusado. Um erro encontrado nessa etapa foi corrigido: as regras "justificativa obrigatória" usavam `length(btrim(x)) > 0`, que passa quando `x` é nulo (o `CHECK` aceita `NULL`); passaram a usar `coalesce(..., 0) > 0`.
 
 ## 6.15 Pontos para decisão
 

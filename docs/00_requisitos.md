@@ -1,4 +1,4 @@
-# NeuroCare: requisitos do produto
+# NeuroThay: requisitos do produto
 
 Este é o pedido original do idealizador, Felipe Barboza, registrado em 28/12/2026. É a fonte das funcionalidades aprovadas: o que não está aqui só entra no produto com aprovação explícita.
 

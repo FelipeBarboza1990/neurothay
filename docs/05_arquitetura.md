@@ -1,6 +1,6 @@
 # 5. Arquitetura
 
-Este documento descreve como o NeuroCare é construído e, principalmente, **por que** cada escolha foi feita. Cada decisão importante tem uma entrada curta de ADR (*Architecture Decision Record*) na seção 5.17. O modelo de dados está em [`06_banco_de_dados.md`](06_banco_de_dados.md), a API em [`07_api.md`](07_api.md) e os controles de segurança e LGPD em [`09_seguranca_lgpd.md`](09_seguranca_lgpd.md).
+Este documento descreve como o NeuroThay é construído e, principalmente, **por que** cada escolha foi feita. Cada decisão importante tem uma entrada curta de ADR (*Architecture Decision Record*) na seção 5.17. O modelo de dados está em [`06_banco_de_dados.md`](06_banco_de_dados.md), a API em [`07_api.md`](07_api.md) e os controles de segurança e LGPD em [`09_seguranca_lgpd.md`](09_seguranca_lgpd.md).
 
 ## 5.1 Restrições que guiam as decisões
 
@@ -22,9 +22,9 @@ flowchart LR
     recepcao([Recepção])
     prof([Profissional])
     resp([Responsável])
-    oper([Operador NeuroCare])
+    oper([Operador NeuroThay])
 
-    nc[[NeuroCare<br>plataforma SaaS]]
+    nc[[NeuroThay<br>plataforma SaaS]]
 
     email[(Serviço de e-mail<br>Amazon SES, sa-east-1)]
     kms[(AWS KMS<br>chaves de cifra)]
@@ -118,12 +118,12 @@ flowchart TB
 ## 5.5 Estrutura do monorepo
 
 ```text
-neurocare/
+neurothay/
 ├── backend/
 │   ├── pyproject.toml            # dependências (uv), ruff, mypy, pytest, import-linter
 │   ├── alembic.ini
 │   ├── migrations/versions/      # migrações; a primeira nasce de docs/banco/schema.sql
-│   ├── src/neurocare/
+│   ├── src/neurothay/
 │   │   ├── main.py               # cria a aplicação e registra os routers
 │   │   ├── config.py             # configuração por variáveis de ambiente (pydantic-settings)
 │   │   ├── nucleo/
@@ -231,9 +231,9 @@ async def obter_perfil_clinico(
 | Indicadores da plataforma e suporte | Exige consultar N bancos | Exige `UNION` entre schemas | Uma consulta (feita por papel com permissão própria) |
 | Pool de conexões | Um pool por banco | Troca de `search_path` por requisição (fácil de errar com pool) | Um pool; contexto por transação |
 | Risco principal | Operação pesada para uma pessoa | Vazamento se o `search_path` ficar errado numa conexão reaproveitada | Esquecer RLS numa tabela nova: mitigado pela checagem automática na CI (seção 6.13) |
-| Quando faria sentido | Cliente grande que exige banco dedicado por contrato | Centenas de clínicas com customização de esquema por cliente | Muitas clínicas pequenas e parecidas: o caso do NeuroCare |
+| Quando faria sentido | Cliente grande que exige banco dedicado por contrato | Centenas de clínicas com customização de esquema por cliente | Muitas clínicas pequenas e parecidas: o caso do NeuroThay |
 
-**Por que shared + RLS:** o NeuroCare terá muitas clínicas pequenas com o mesmo modelo de dados. RLS dá isolamento **no banco** (não depende de cada consulta do código lembrar o filtro) com o custo e a simplicidade de um banco só. A defesa é em camadas: o token define a clínica; a transação recebe a clínica; a política filtra; as FKs compostas impedem referência cruzada; o papel da aplicação não tem `BYPASSRLS`. Se um dia um cliente exigir banco dedicado, o mesmo código funciona apontando para outro banco, porque nada no código depende de "todas as clínicas estarem juntas".
+**Por que shared + RLS:** o NeuroThay terá muitas clínicas pequenas com o mesmo modelo de dados. RLS dá isolamento **no banco** (não depende de cada consulta do código lembrar o filtro) com o custo e a simplicidade de um banco só. A defesa é em camadas: o token define a clínica; a transação recebe a clínica; a política filtra; as FKs compostas impedem referência cruzada; o papel da aplicação não tem `BYPASSRLS`. Se um dia um cliente exigir banco dedicado, o mesmo código funciona apontando para outro banco, porque nada no código depende de "todas as clínicas estarem juntas".
 
 ## 5.8 Autenticação e autorização
 
@@ -399,4 +399,4 @@ Formato: contexto, decisão e consequências. Status de todas: **proposta**, agu
 | 1 | Hospedagem: ECS Fargate (proposto) ou uma VM com Docker Compose mais RDS, que é mais barata e mais simples para o piloto | Comparar custo mensal real na calculadora da AWS antes da etapa 1; a arquitetura funciona nos dois casos |
 | 2 | Varredura de vírus nos uploads (laudos enviados por responsáveis ou digitalizados) | Avaliar uma tarefa no worker com ClamAV antes de marcar o documento como disponível |
 | 3 | Ferramenta de erros (Sentry ou similar) | Só com hospedagem no Brasil ou análise de transferência internacional; no MVP, CloudWatch |
-| 4 | Domínio e marca definitivos (`neurocare.example` nos documentos é ilustrativo) | Definir antes da homologação |
+| 4 | Domínio e marca definitivos (`neurothay.example` nos documentos é ilustrativo) | Definir antes da homologação |

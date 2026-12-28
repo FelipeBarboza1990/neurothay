@@ -1,6 +1,6 @@
 # 7. API REST v1
 
-Este documento explica as convenções da API do NeuroCare. O contrato completo, com todos os endpoints e esquemas, está em [`api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.1). A arquitetura que a sustenta está em [`05_arquitetura.md`](05_arquitetura.md).
+Este documento explica as convenções da API do NeuroThay. O contrato completo, com todos os endpoints e esquemas, está em [`api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.1). A arquitetura que a sustenta está em [`05_arquitetura.md`](05_arquitetura.md).
 
 ## 7.1 Resumo
 
@@ -105,7 +105,7 @@ Todo erro usa `Content-Type: application/problem+json`:
 
 ```json
 {
-  "type": "https://neurocare.example/problemas/validacao",
+  "type": "https://neurothay.example/problemas/validacao",
   "title": "Dados inválidos",
   "status": 422,
   "detail": "2 campos com problema",

@@ -1,12 +1,12 @@
 -- =============================================================================
--- NeuroCare: teste de fumaça do isolamento entre clínicas (RLS)
+-- NeuroThay: teste de fumaça do isolamento entre clínicas (RLS)
 -- =============================================================================
 -- Pré-requisito: docs/banco/schema.sql já aplicado no banco.
 -- Execução (como superusuário, só para criar os papéis de teste):
---   psql -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/teste_rls.sql
+--   psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/teste_rls.sql
 --
 -- Cria papéis de LOGIN comuns (sem superusuário, sem BYPASSRLS), membros de
--- neurocare_app e neurocare_plataforma, e prova que a clínica A não lê, não
+-- neurothay_app e neurothay_plataforma, e prova que a clínica A não lê, não
 -- altera e não referencia dados da clínica B. Tudo roda em uma transação
 -- desfeita no final (ROLLBACK): o banco fica como estava.
 -- Dados 100% fictícios.
@@ -18,10 +18,10 @@
 \pset footer off
 
 BEGIN;
-SET LOCAL search_path = neurocare;
+SET LOCAL search_path = neurothay;
 
-CREATE ROLE teste_api LOGIN NOSUPERUSER NOBYPASSRLS IN ROLE neurocare_app;
-CREATE ROLE teste_plataforma LOGIN NOSUPERUSER NOBYPASSRLS IN ROLE neurocare_plataforma;
+CREATE ROLE teste_api LOGIN NOSUPERUSER NOBYPASSRLS IN ROLE neurothay_app;
+CREATE ROLE teste_plataforma LOGIN NOSUPERUSER NOBYPASSRLS IN ROLE neurothay_plataforma;
 
 -- -----------------------------------------------------------------------------
 -- Preparação: a plataforma cria duas clínicas; a API cadastra uma criança em cada.
@@ -49,7 +49,7 @@ INSERT INTO responsaveis (id, nome) VALUES ('bbbbbbbb-2222-4000-8000-00000000000
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles
-                WHERE rolname IN ('neurocare_app', 'neurocare_auth', 'neurocare_plataforma', 'teste_api')
+                WHERE rolname IN ('neurothay_app', 'neurothay_auth', 'neurothay_plataforma', 'teste_api')
                   AND (rolsuper OR rolbypassrls)) THEN
         RAISE EXCEPTION 'FALHOU 1: algum papel da aplicação tem SUPERUSER ou BYPASSRLS';
     END IF;
