@@ -10,7 +10,10 @@ from neurothay.modulos.clinica.esquemas import (
     AlterarStatusEntrada,
     Clinica,
     CriarClinicaEntrada,
+    ListaTermos,
     PaginaClinicas,
+    Termo,
+    TermoEntrada,
 )
 from neurothay.nucleo.autorizacao import Contexto, exigir_permissao
 from neurothay.nucleo.erros import Respostas, documentar_problema
@@ -65,3 +68,32 @@ async def alterar_status_clinica(
     ctx: Annotated[Contexto, exigir_permissao("plataforma.clinica.status")],
 ) -> Clinica:
     return await servico.alterar_status(ctx, id, entrada.status)
+
+
+router_termos = APIRouter(tags=["Clínica"])
+
+
+@router_termos.get(
+    "/termos-consentimento",
+    operation_id="listarTermos",
+    summary="Versões dos termos de consentimento da clínica",
+    responses=_4XX,
+)
+async def listar_termos(
+    ctx: Annotated[Contexto, exigir_permissao("termo.listar")],
+) -> ListaTermos:
+    return await servico.listar_termos(ctx)
+
+
+@router_termos.post(
+    "/termos-consentimento",
+    operation_id="publicarTermo",
+    summary="Publica nova versão de um termo (a anterior fica marcada como substituída)",
+    status_code=status.HTTP_201_CREATED,
+    responses={409: documentar_problema("Versão já publicada"), **_4XX},
+)
+async def publicar_termo(
+    entrada: TermoEntrada,
+    ctx: Annotated[Contexto, exigir_permissao("termo.publicar")],
+) -> Termo:
+    return await servico.publicar_termo(ctx, entrada)

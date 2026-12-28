@@ -6,18 +6,25 @@ Os eventos de auditoria do operador ficam sem ``clinica_id`` (a política da pla
 os eventos sem clínica); a clínica afetada vai em ``recurso_id``.
 """
 
+import hashlib
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from neurothay.modulos.clinica.esquemas import (
     Clinica,
     CriarClinicaEntrada,
+    ListaTermos,
     PaginaClinicas,
+    Termo,
+    TermoEntrada,
 )
 from neurothay.modulos.clinica.modelos import Clinica as ClinicaModelo
+from neurothay.modulos.clinica.modelos import TermoConsentimento
 from neurothay.modulos.identidade import servico as identidade
 from neurothay.nucleo.autorizacao import Contexto
 from neurothay.nucleo.erros import ErroAplicacao
@@ -110,3 +117,86 @@ async def alterar_status(ctx: Contexto, clinica_id: uuid.UUID, status: str) -> C
             recurso_tipo="clinica", recurso_id=clinica.id, detalhes={"de": anterior, "para": status}
         )
     return _clinica(clinica)
+
+
+def _termo(t: TermoConsentimento) -> Termo:
+    return Termo(
+        id=t.id,
+        finalidade=t.finalidade,  # type: ignore[arg-type]
+        versao=t.versao,
+        texto=t.texto,
+        texto_sha256=t.texto_sha256.hex(),
+        publicado_em=t.publicado_em,
+        substituido_em=t.substituido_em,
+    )
+
+
+async def listar_termos(ctx: Contexto) -> ListaTermos:
+    termos = await ctx.sessao.scalars(
+        select(TermoConsentimento).order_by(
+            TermoConsentimento.finalidade, TermoConsentimento.publicado_em.desc()
+        )
+    )
+    return ListaTermos(dados=[_termo(t) for t in termos])
+
+
+async def publicar_termo(ctx: Contexto, entrada: TermoEntrada) -> Termo:
+    """Nova versão vigente; a anterior da mesma finalidade fica marcada como substituída."""
+    agora = datetime.now(UTC)
+    vigente = await ctx.sessao.scalar(
+        select(TermoConsentimento)
+        .where(
+            TermoConsentimento.finalidade == entrada.finalidade,
+            TermoConsentimento.substituido_em.is_(None),
+        )
+        .with_for_update()
+    )
+    termo = TermoConsentimento(
+        id=uuid.uuid4(),
+        clinica_id=ctx.clinica,
+        finalidade=entrada.finalidade,
+        versao=entrada.versao,
+        texto=entrada.texto,
+        texto_sha256=hashlib.sha256(entrada.texto.encode()).digest(),
+        publicado_em=agora,
+    )
+    ctx.sessao.add(termo)
+    try:
+        async with ctx.sessao.begin_nested():
+            await ctx.sessao.flush()
+    except IntegrityError as exc:
+        raise ErroAplicacao(409, detalhe="Esta versão do termo já foi publicada.") from exc
+    if vigente is not None:
+        vigente.substituido_em = agora
+        await ctx.sessao.flush()
+    await ctx.auditar(
+        recurso_tipo="termo_consentimento",
+        recurso_id=termo.id,
+        detalhes={"finalidade": entrada.finalidade, "versao": entrada.versao},
+    )
+    return _termo(termo)
+
+
+@dataclass(frozen=True)
+class TermoVigente:
+    id: uuid.UUID
+    finalidade: str
+    versao: str
+
+
+async def termo_vigente(sessao: AsyncSession, termo_id: uuid.UUID) -> TermoVigente | None:
+    """Termo da clínica da sessão ainda não substituído (interface para ``pessoas``)."""
+    termo = await sessao.scalar(
+        select(TermoConsentimento).where(
+            TermoConsentimento.id == termo_id, TermoConsentimento.substituido_em.is_(None)
+        )
+    )
+    return None if termo is None else TermoVigente(termo.id, termo.finalidade, termo.versao)
+
+
+async def termos_por_id(sessao: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, TermoVigente]:
+    """Finalidade e versão dos termos pedidos (vigentes ou não), para exibir consentimentos."""
+    if not ids:
+        return {}
+    termos = await sessao.scalars(select(TermoConsentimento).where(TermoConsentimento.id.in_(ids)))
+    return {t.id: TermoVigente(t.id, t.finalidade, t.versao) for t in termos}
