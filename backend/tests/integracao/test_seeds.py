@@ -1,0 +1,62 @@
+"""Seeds fictícios: idempotentes e carregados pela API sob RLS."""
+
+import pytest
+from sqlalchemy import pool
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from neurothay.modelos import tabelas_de_clinica
+from neurothay.seeds.__main__ import main
+from neurothay.seeds.carga import CLINICAS, carregar, contar, id_seed
+from tests.banco import Bancos, executar
+
+pytestmark = pytest.mark.integracao
+
+
+def _contagens(bancos: Bancos) -> dict[str, dict[str, int]]:
+    async def contar_tudo() -> dict[str, dict[str, int]]:
+        engine = create_async_engine(bancos.app, poolclass=pool.NullPool)
+        try:
+            return {c.chave: await contar(engine, id_seed(c.chave, "clinica")) for c in CLINICAS}
+        finally:
+            await engine.dispose()
+
+    return executar(contar_tudo)
+
+
+def test_seeds_preenchem_todas_as_tabelas_de_clinica(bancos: Bancos) -> None:
+    contagens = _contagens(bancos)
+    for clinica in contagens.values():
+        assert set(clinica) == {t.name for t in tabelas_de_clinica()}
+        assert min(clinica.values()) > 0
+    assert contagens["alfa"]["criancas"] == 3
+    assert contagens["beta"]["criancas"] == 3
+
+
+def test_seeds_sao_idempotentes(bancos: Bancos) -> None:
+    antes = _contagens(bancos)
+
+    async def de_novo() -> dict[str, bool]:
+        engine_app = create_async_engine(bancos.app, poolclass=pool.NullPool)
+        engine_dono = create_async_engine(bancos.dono, poolclass=pool.NullPool)
+        try:
+            return await carregar(engine_app, engine_dono)
+        finally:
+            await engine_app.dispose()
+            await engine_dono.dispose()
+
+    assert executar(de_novo) == {c.nome: False for c in CLINICAS}
+    assert _contagens(bancos) == antes
+
+
+def test_linha_de_comando(
+    bancos: Bancos, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("NEUROTHAY_BANCO_URL", bancos.app)
+    monkeypatch.setenv("NEUROTHAY_BANCO_URL_MIGRACOES", bancos.dono)
+    monkeypatch.setenv("NEUROTHAY_AMBIENTE", "local")
+
+    assert main() == 0
+
+    saida = capsys.readouterr().out
+    assert "Clínica Exemplo Alfa: já existia (pulada)" in saida
+    assert "Clínica Exemplo Beta: já existia (pulada)" in saida
