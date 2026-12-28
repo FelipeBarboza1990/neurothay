@@ -15,6 +15,7 @@ import procrastinate
 from sqlalchemy.ext.asyncio import AsyncSession
 
 FILA_EMAILS: Final = "emails"
+FILA_AGENDA: Final = "agenda"
 SCHEMA_FILA: Final = "procrastinate"
 
 

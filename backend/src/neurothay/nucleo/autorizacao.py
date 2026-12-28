@@ -84,6 +84,25 @@ PERMISSOES: Final[dict[str, frozenset[str]]] = {
     "crianca.item_perfil.remover": frozenset({PROFISSIONAL}),
     "profissional.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
     "profissional.ler": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "profissional.criar": frozenset({GESTOR}),
+    "profissional.atualizar": frozenset({GESTOR}),
+    "clinica.ler": frozenset({GESTOR, RECEPCAO, PROFISSIONAL, RESPONSAVEL}),
+    "clinica.atualizar": frozenset({GESTOR}),
+    "sala.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "sala.criar": frozenset({GESTOR}),
+    "sala.atualizar": frozenset({GESTOR}),
+    "disponibilidade.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "disponibilidade.criar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "disponibilidade.remover": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "agendamento.listar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "agendamento.ler": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "agendamento.criar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "agendamento.remarcar": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "agendamento.status": frozenset({GESTOR, RECEPCAO, PROFISSIONAL}),
+    "serie_agendamento.criar": frozenset({GESTOR, RECEPCAO}),
+    "serie_agendamento.encerrar": frozenset({GESTOR, RECEPCAO}),
+    "indicadores.ler": frozenset({GESTOR}),
+    "painel.meu_dia": frozenset({PROFISSIONAL}),
 }
 
 
@@ -205,8 +224,14 @@ class Contexto:
     hoje: date
     profissional_id: uuid.UUID | None = None
     responsavel_id: uuid.UUID | None = None
+    # Fuso da clínica (IANA): datas "de hoje" e horários locais da agenda.
+    fuso_horario: str = "America/Sao_Paulo"
     # Criança verificada pelo escopo da rota (ou None sem escopo de criança).
     crianca_id: uuid.UUID | None = None
+
+    @property
+    def fuso(self) -> ZoneInfo:
+        return ZoneInfo(self.fuso_horario)
 
     @property
     def ator(self) -> Ator:
@@ -412,6 +437,7 @@ async def _contexto_clinica(
             # Data de hoje no fuso da clínica (calculada aqui: não depende da base de fusos
             # do servidor PostgreSQL).
             hoje=datetime.now(ZoneInfo(linha.fuso_horario)).date(),
+            fuso_horario=linha.fuso_horario,
             profissional_id=linha.profissional_id,
             responsavel_id=linha.responsavel_id,
         )
