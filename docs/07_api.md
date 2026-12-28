@@ -9,7 +9,7 @@ Este documento explica as convenções da API do NeuroThay. O contrato completo,
 | Estilo | REST sobre HTTPS, JSON (UTF-8) |
 | Base | `https://api.<domínio>/v1` (domínio definitivo a decidir) |
 | Contrato | `docs/api/openapi.yaml`, OpenAPI 3.1.0 |
-| Tamanho do MVP | 101 caminhos, **135 operações**, 95 esquemas |
+| Tamanho do MVP | 103 caminhos, **137 operações** (incluindo as 2 de saúde da etapa 1), 97 esquemas |
 | Validação | `uvx openapi-spec-validator docs/api/openapi.yaml` → `openapi.yaml: OK` (executado), mais uma checagem própria: nenhum `operationId` duplicado, toda operação com `x-perfis` e nenhum esquema sem uso |
 | Extensões no contrato | `x-perfis` (quem pode chamar), `x-regra-equipe` (exige equipe da criança para o profissional), `x-auditoria` (evento gravado) |
 

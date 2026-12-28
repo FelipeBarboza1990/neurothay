@@ -8,7 +8,7 @@ O projeto nasce da experiência do idealizador como pai de uma criança autista.
 
 ![Protótipo do NeuroThay: dashboard da clínica, evolução da criança e portal dos pais](docs/img/capa_linkedin.png)
 
-**Status:** fase 0, planejamento concluído. Ainda não há código de produção; o próximo passo é a fundação do monorepo ([plano](docs/11_plano_desenvolvimento.md)). Todas as imagens e exemplos usam **dados fictícios**.
+**Status:** etapa 1 (fundação) concluída: monorepo, API com verificação de saúde, frontend com o design system, Docker Compose e integração contínua. A próxima etapa é o banco de dados com migrações ([plano](docs/11_plano_desenvolvimento.md)). Ainda não há funcionalidades de negócio. Todas as imagens e exemplos usam **dados fictícios**.
 
 ## O que o produto faz
 
@@ -56,7 +56,7 @@ Detalhes e alternativas avaliadas: [`docs/05_arquitetura.md`](docs/05_arquitetur
 
 - **`docs/banco/schema.sql`:** roda sem erros no PostgreSQL 16 e cria 46 tabelas, todas com RLS ativa e forçada.
 - **`docs/banco/teste_rls.sql`:** 14 verificações passaram. Com um usuário comum do banco, a clínica A não lê, não altera, não insere e não referencia dados da clínica B. Sem a clínica definida, nada fica visível.
-- **`docs/api/openapi.yaml`:** válido no `openapi-spec-validator`, com 135 operações, cada uma com os perfis autorizados.
+- **`docs/api/openapi.yaml`:** válido no `openapi-spec-validator`, com 137 operações, cada uma com os perfis autorizados.
 
 ### Como reproduzir
 
@@ -81,14 +81,67 @@ O protótipo é feito só com HTML, CSS e um pouco de JavaScript, sem instalaç�
 
 O login da demonstração é simulado no navegador e não substitui a autenticação real da API. Mais detalhes em [`docs/10_prototipo.md`](docs/10_prototipo.md).
 
+## Como executar
+
+### Tudo com Docker (recomendado)
+
+```bash
+cp infra/.env.example infra/.env
+docker compose -f infra/docker-compose.yml up -d --build --wait
+```
+
+| Serviço | Endereço local |
+|---|---|
+| Frontend | http://localhost:3000 |
+| API | http://localhost:8000/v1/saude · documentação em http://localhost:8000/v1/docs |
+| E-mails capturados (Mailpit) | http://localhost:8025 |
+| Armazenamento S3 (console) | http://localhost:9001 |
+| PostgreSQL · Redis | localhost:5432 · localhost:6379 |
+
+As portas só ficam acessíveis no próprio computador (127.0.0.1). Para parar e apagar os volumes: `docker compose -f infra/docker-compose.yml down -v`.
+
+### Sem Docker
+
+Para isso você precisa de Python 3.12 com [uv](https://docs.astral.sh/uv/), Node.js 24 e um PostgreSQL 16 rodando.
+
+```bash
+# API
+cd backend
+cp .env.example .env            # ajuste NEUROTHAY_BANCO_URL
+uv sync
+uv run uvicorn neurothay.main:criar_app --factory --reload
+
+# Frontend (outro terminal)
+cd frontend
+cp .env.example .env.local
+npm ci
+npm run dev
+```
+
+### Verificações (as mesmas da CI)
+
+| Onde | Comandos |
+|---|---|
+| `backend/` | `uv run ruff check .` · `uv run ruff format --check .` · `uv run mypy` · `uv run lint-imports` · `uv run pytest` |
+| `frontend/` | `npm run lint` · `npm run format:check` · `npm run typecheck` · `npm test` · `npm run build` |
+| raiz | `uvx openapi-spec-validator docs/api/openapi.yaml` · `infra/scripts/verificar-esquema-docs.sh` |
+
+A CI (`.github/workflows/ci.yml`) roda os jobs abaixo em todo pull request:
+- **backend e frontend:** lint, tipos, testes e build;
+- **banco:** `schema.sql` e o teste de isolamento no `postgres:16`;
+- **contrato:** validação da API;
+- **segredos:** gitleaks em todo o histórico;
+- **dependências:** pip-audit e npm audit;
+- **compose:** sobe o ambiente inteiro e testa a API e o frontend.
+
 ## Estrutura do repositório
 
 ```
+backend/     API FastAPI (src/neurothay: nucleo/, modulos/) e testes
+frontend/    aplicação Next.js: app/ (rotas), components/ui (design system), components/casca
+infra/       Docker Compose, Dockerfiles e scripts de verificação
 docs/        planejamento, decisões, esquema do banco e contrato da API
-prototipo/   protótipo visual navegável (HTML/CSS)
-backend/     API FastAPI (a partir da etapa 1)
-frontend/    aplicação Next.js (a partir da etapa 1)
-infra/       Docker Compose e infraestrutura (a partir da etapa 1)
+prototipo/   protótipo visual navegável (publicado no GitHub Pages)
 ```
 
 ## Regras do repositório
