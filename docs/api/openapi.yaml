@@ -111,9 +111,11 @@ paths:
       tags: [Autenticação]
       operationId: iniciarConfiguracao2fa
       summary: Gera o segredo TOTP para o app autenticador
-      description: Pode ser chamado com o token de configuração devolvido no primeiro login de quem ainda não tem 2FA.
+      description: |
+        Pode ser chamado com o token de configuração devolvido no primeiro login de quem ainda não tem 2FA
+        (claim cfg; esse token só vale aqui e em /auth/2fa/ativar). 409 se o 2FA já está ativo.
       x-perfis: [gestor, recepcao, profissional, responsavel, operador]
-      x-auditoria: auth.2fa.configurar
+      x-auditoria: auth.segundo_fator.configurar
       responses:
         '200':
           description: URI otpauth:// para gerar o QR code
@@ -132,7 +134,7 @@ paths:
       operationId: ativar2fa
       summary: Confirma o primeiro código e ativa o 2FA
       x-perfis: [gestor, recepcao, profissional, responsavel, operador]
-      x-auditoria: auth.2fa.ativar
+      x-auditoria: auth.segundo_fator.ativar
       requestBody:
         required: true
         content:
@@ -144,7 +146,13 @@ paths:
                 codigo: { type: string, pattern: '^[0-9]{6}$' }
       responses:
         '200':
-          description: 2FA ativo. Os códigos de recuperação aparecem só nesta resposta.
+          description: |
+            2FA ativo. Os códigos de recuperação aparecem só nesta resposta. Código errado: 422 `validacao`
+            (campo `codigo`); 2FA já ativo ou não configurado: 409; muitas tentativas: 429.
+          headers:
+            Set-Cookie:
+              description: Refresh token (cookie httpOnly), só quando `sessao` está presente
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -156,6 +164,11 @@ paths:
                     minItems: 10
                     maxItems: 10
                     items: { type: string }
+                  sessao:
+                    $ref: '#/components/schemas/ResultadoLogin'
+                    description: |
+                      Presente só quando a chamada usa o token de configuração do primeiro acesso
+                      (etapa configurar_segundo_fator): o login termina aqui, com o cookie de refresh.
         '4XX': { $ref: '#/components/responses/Erro' }
 
   /auth/contexto:
@@ -163,6 +176,10 @@ paths:
       tags: [Autenticação]
       operationId: escolherContexto
       summary: Escolhe clínica e perfil e recebe um access token daquele contexto
+      description: |
+        Chamado com o access token atual (inclusive o token sem contexto devolvido na etapa `escolher_contexto`)
+        e com o cookie de refresh, que é trocado por um novo, já no contexto escolhido. Sem vínculo ativo
+        naquele contexto: 403 `sem_permissao` (ou `clinica_suspensa`); sem cookie válido: 401.
       x-perfis: [gestor, recepcao, profissional, responsavel]
       x-auditoria: auth.contexto
       requestBody:
@@ -183,6 +200,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Tokens' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/SemPermissao' }
 
   /auth/refresh:
@@ -279,12 +297,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [clinica_nome, perfil, email_mascarado, expira_em]
+                required: [clinica_nome, perfil, email_mascarado, expira_em, conta_existente]
                 properties:
                   clinica_nome: { type: string }
                   perfil: { $ref: '#/components/schemas/Perfil' }
                   email_mascarado: { type: string, examples: ['a***@exemplo.com'] }
                   expira_em: { $ref: '#/components/schemas/DataHora' }
+                  conta_existente:
+                    type: boolean
+                    description: Verdadeiro se o e-mail já tem conta (o aceite pede só a senha dela; sem conta, nome e senha nova)
         '404': { $ref: '#/components/responses/NaoEncontrado' }
 
   /auth/convites/aceitar:
@@ -388,7 +409,7 @@ paths:
               allOf:
                 - $ref: '#/components/schemas/ClinicaEntrada'
                 - type: object
-                  required: [email_gestor]
+                  required: [email_gestor, nome]
                   properties:
                     email_gestor: { type: string, format: email }
       responses:
@@ -3411,9 +3432,10 @@ components:
         dois_fatores_ativo: { type: boolean }
         contexto_atual:
           type: [object, 'null']
+          description: Nulo no token sem contexto (antes de `POST /auth/contexto`). O operador não tem clínica.
           properties:
-            clinica_id: { $ref: '#/components/schemas/Uuid' }
-            perfil: { $ref: '#/components/schemas/Perfil' }
+            clinica_id: { type: [string, 'null'], format: uuid }
+            perfil: { type: string, enum: [gestor, recepcao, profissional, responsavel, operador] }
             profissional_id: { type: [string, 'null'], format: uuid }
             permissoes: { type: array, items: { type: string }, examples: [[agenda.editar, crianca.clinico.ler]] }
         contextos:

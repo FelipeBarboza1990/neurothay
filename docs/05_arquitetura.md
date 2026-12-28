@@ -248,6 +248,20 @@ async def obter_perfil_clinico(
 | Autorização | RBAC por perfil (gestor, recepção, profissional, responsável, operador) + regra da equipe da criança | O requisito pede permissões por perfil, e o MVP acrescenta a equipe como regra de acesso clínico (minimização, LGPD art. 6º, III) |
 | Onde fica a regra de equipe | Na API, centralizada em uma *dependency* e coberta por testes da matriz | Depende do perfil e muda com o produto. A RLS fica com o limite que nunca muda: a clínica. Ponto de reavaliação em `06_banco_de_dados.md`, seção 6.15 |
 
+**Como ficou na implementação (etapa 3).**
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Chaves | `NEUROTHAY_JWT_CHAVE_PRIVADA` (PEM Ed25519; o `kid` é derivado da chave pública) e `NEUROTHAY_CHAVE_TOTP` (AES-256-GCM do segredo TOTP, com o `usuario_id` como dado associado; também é a chave HMAC dos códigos de recuperação). Obrigatórias em homologação e produção (a configuração recusa subir sem elas); em `local`/`teste`, chave JWT efêmera por processo e chave TOTP fixa de desenvolvimento, com aviso no log. `python -m neurothay.chaves` gera as duas | Nenhum segredo no repositório; o ambiente local funciona sem configuração |
+| Etapas do login | `segundo_fator` devolve um `desafio_2fa` (JWT de 5 min, uso único, 5 tentativas). `configurar_segundo_fator` devolve um token de configuração (claim `cfg`), aceito só por `/auth/2fa/configurar` e `/auth/2fa/ativar`; o `ativar` conclui o login (`sessao` + cookie). `escolher_contexto` devolve um access token sem clínica, aceito só por `/me` e `/auth/contexto`; com um único vínculo, o login já conclui naquele contexto | O cookie de refresh só existe depois de todos os fatores; nenhum token intermediário abre dado de clínica |
+| Contexto e refresh | A sessão de refresh guarda clínica, perfil e o instante do 2FA; `/auth/contexto` troca o refresh (mesma família) para o contexto escolhido e `/auth/refresh` mantém o contexto, conferindo de novo usuário, vínculo e clínica | Trocar de perfil é uma rotação, auditada; vínculo suspenso não renova |
+| Operador da plataforma | Login com 2FA obrigatório; token `perfil=operador`, sem `cid`; não escolhe clínica | O operador não tem vínculo com clínica nem rota com dado de criança |
+| Bloqueio por conta | A partir da 5ª falha (senha ou código TOTP), espera de 1, 2, 4... até 60 min em `credenciais_usuario.bloqueado_ate`; durante o bloqueio a resposta é a mesma de senha errada (401). Ativação de 2FA com o código errado é 422; com a conta bloqueada, 429 | Não revela quem tem conta; o bloqueio vale mesmo sem Redis |
+| Limites de requisição | Redis (janela deslizante, script Lua) em Compose, CI e produção; memória em testes e no desenvolvimento sem Redis. **Falha aberta**: Redis fora do ar não derruba o login (aviso no log), porque o bloqueio por conta no banco continua segurando a força bruta | Disponibilidade do login sem abrir mão da proteção por conta |
+| Senhas vazadas | Consulta k-anônima à Pwned Passwords ao definir senha (convite e redefinição), com `Add-Padding`; erro de rede não bloqueia (aviso no log). Desligável por `NEUROTHAY_VERIFICAR_SENHAS_VAZADAS` (testes) | Camada extra que não pode virar ponto único de falha |
+| Autorização no código | `exigir_permissao(acao, escopo=EscopoCrianca.EQUIPE \| PROPRIA \| CLINICA)` em `nucleo/autorizacao.py` faz os passos 2 a 6 da seção 5.6; a matriz ação → perfis (`PERMISSOES`) espelha o `x-perfis` do contrato, e `tests/permissoes` confere as duas. Negativas, inclusive as de regra de negócio levantadas pelo serviço (`AcessoNegado`), são auditadas numa transação própria | Nenhum endpoint consegue pular um passo; a auditoria da negativa sobrevive ao ROLLBACK |
+| E-mails com token | A API grava o convite (ou o pedido de senha) com o hash de um valor descartado e enfileira a tarefa com o identificador; o **worker** gera o token, grava o hash e envia o link. O token em claro nunca passa pelo banco nem pelos argumentos da tarefa | Argumentos de tarefa ficam em tabela e logs (regra do worker abaixo) |
+
 ## 5.9 Tarefas assíncronas (worker e fila)
 
 | Tarefa | Gatilho |
@@ -268,6 +282,8 @@ async def obter_perfil_clinico(
 | **Procrastinate (fila no PostgreSQL)** (escolhida) | Assíncrono, com novas tentativas, tarefas periódicas e bloqueio por fila. **A tarefa entra na fila na mesma transação que a mudança de dados**: se o relatório foi finalizado, o PDF com certeza será gerado; se a transação falhou, nenhuma tarefa fantasma é criada | O PostgreSQL recebe a carga da fila (irrelevante no volume do piloto); comunidade menor que a do Celery |
 
 **Regras do worker:** a tarefa recebe **só identificadores** (`clinica_id`, `relatorio_id`), nunca conteúdo clínico, porque argumentos de tarefa ficam em tabela e logs. Ao começar, o worker define `app.clinica_id` como a API faz, então a RLS vale também para ele. Toda tarefa é idempotente (pode rodar duas vezes sem efeito duplicado).
+
+**Implementação (etapa 3):** `python -m neurothay.worker`, mesma imagem da API (serviço `worker` do Compose), fila `emails` com as tarefas `enviar_email_convite` e `enviar_email_redefinicao_senha` (5 tentativas com espera exponencial; tarefas concluídas são apagadas). A API enfileira pela conexão da transação aberta (`nucleo/fila.py`), então a tarefa só existe se a transação confirmar. O schema `procrastinate` vem da migração Alembic `0002` (`06_banco_de_dados.md`, seção 6.13). E-mail por SMTP (Mailpit no Compose); em `local`/`teste`, `NEUROTHAY_EMAIL_MODO=log` escreve o e-mail no log em vez de enviar.
 
 **Redis** continua no projeto só para os contadores de limite de requisições, que precisam ser compartilhados entre as instâncias da API.
 
