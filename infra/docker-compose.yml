@@ -17,7 +17,7 @@ name: neurothay
 
 services:
   postgres:
-    image: postgres:16.16-trixie
+    image: postgres:19.0-trixie
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB em infra/.env}
       POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER em infra/.env}
