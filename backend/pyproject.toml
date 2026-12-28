@@ -135,4 +135,6 @@ modules = ["neurothay.modulos.*"]
 ignored_imports = [
     # clinica -> identidade: a plataforma convida o primeiro gestor da clínica criada.
     "neurothay.modulos.clinica.servico -> neurothay.modulos.identidade.servico",
+    # pessoas -> clinica: o consentimento aponta para a versão vigente do termo da clínica.
+    "neurothay.modulos.pessoas.familia -> neurothay.modulos.clinica.servico",
 ]
