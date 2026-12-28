@@ -77,7 +77,7 @@ services:
     restart: "no"
 
   redis:
-    image: redis:7.4.12-alpine
+    image: redis:8.12.2-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
       - "127.0.0.1:${REDIS_PORTA:-6379}:6379"
