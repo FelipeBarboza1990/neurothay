@@ -1,0 +1,101 @@
+# NeuroCare
+
+> Nome provisório do projeto. Há risco de conflito de marca, analisado em [`docs/01_viabilidade_mercado.md`](docs/01_viabilidade_mercado.md#6-nome-verificação-de-neurocare).
+
+Plataforma SaaS para clínicas multidisciplinares que atendem crianças atípicas e neurodivergentes. Cada criança tem um perfil, um plano terapêutico e um acompanhamento próprios, compartilhados entre os profissionais da equipe e com a família.
+
+O projeto nasce da experiência do idealizador como pai de uma criança autista. Cada criança tem necessidades, habilidades e ritmo de desenvolvimento diferentes, e o software precisa tratar cada uma assim.
+
+![Protótipo do NeuroCare: dashboard da clínica, evolução da criança e portal dos pais](docs/img/capa_linkedin.png)
+
+**Status:** fase 0, planejamento concluído. Ainda não há código de produção; o próximo passo é a fundação do monorepo ([plano](docs/11_plano_desenvolvimento.md)). Todas as imagens e exemplos usam **dados fictícios**.
+
+## O que o produto faz
+
+| Módulo | Resumo | Fase |
+|---|---|---|
+| Cadastro da criança | Responsáveis legais, diagnósticos com a fonte, comunicação, sensibilidades sensoriais, interesses, adaptações, histórico | MVP |
+| Plano terapêutico individualizado | Objetivos por área, metas de curto, médio e longo prazo, estratégias, adaptações, revisão periódica, com versões | MVP |
+| Profissionais e permissões | Perfis por função e acesso clínico só para quem é da equipe da criança | MVP |
+| Evolução | Registro de sessão com medida por objetivo, gráficos por objetivo e habilidade, frequência, comparação entre períodos | MVP |
+| Gestão da clínica | Agenda, sessões recorrentes, faltas, pacientes, equipe e indicadores básicos | MVP (financeiro na fase 2) |
+| Portal dos responsáveis | Agenda, evolução e relatórios liberados, comunicados, atividades para casa e observações dos pais (PWA) | MVP |
+| IA de apoio | Resumos, tendências, rascunho de relatório e objetivos para reavaliar, sempre com revisão do profissional | Fase 2 |
+
+O sistema **não** faz diagnóstico nem prescreve tratamento. A IA, quando chegar, apenas sugere, e o profissional decide.
+
+## Stack
+
+| Camada | Tecnologia | Por quê |
+|---|---|---|
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2 | API tipada, documentação OpenAPI automática e testes simples com pytest |
+| Banco | PostgreSQL 16 com Row-Level Security | Isolamento entre clínicas garantido pelo próprio banco, não só pelo código |
+| Filas | Procrastinate (fila no PostgreSQL) | A tarefa entra na mesma transação do dado: um relatório finalizado sempre ganha o seu PDF |
+| Frontend | Next.js, TypeScript, Tailwind, componentes acessíveis (Radix/shadcn) | Interface responsiva e componentes reutilizáveis; portal dos pais como PWA |
+| Arquivos | Armazenamento compatível com S3, criptografado, com links temporários | Documentos clínicos nunca ficam públicos |
+| Infraestrutura | Docker Compose no desenvolvimento; nuvem em região brasileira na produção | Dados de saúde de crianças armazenados no Brasil |
+
+Detalhes e alternativas avaliadas: [`docs/05_arquitetura.md`](docs/05_arquitetura.md).
+
+## Documentação do planejamento
+
+| Etapa | Documento |
+|---|---|
+| Requisitos aprovados | [`00_requisitos.md`](docs/00_requisitos.md) |
+| 1–3. Viabilidade, mercado, concorrentes e funcionalidades essenciais | [`01_viabilidade_mercado.md`](docs/01_viabilidade_mercado.md) |
+| 4. MVP | [`04_mvp.md`](docs/04_mvp.md) |
+| 5. Arquitetura | [`05_arquitetura.md`](docs/05_arquitetura.md) |
+| 6. Banco de dados | [`06_banco_de_dados.md`](docs/06_banco_de_dados.md) · [`banco/schema.sql`](docs/banco/schema.sql) · [`banco/teste_rls.sql`](docs/banco/teste_rls.sql) |
+| 7. API | [`07_api.md`](docs/07_api.md) · [`api/openapi.yaml`](docs/api/openapi.yaml) |
+| 8. Mapa de navegação | [`08_mapa_navegacao.md`](docs/08_mapa_navegacao.md) |
+| Segurança e LGPD | [`09_seguranca_lgpd.md`](docs/09_seguranca_lgpd.md) |
+| 9. Protótipo visual | [`10_prototipo.md`](docs/10_prototipo.md) · [`prototipo/`](prototipo/) |
+| 10. Plano de desenvolvimento | [`11_plano_desenvolvimento.md`](docs/11_plano_desenvolvimento.md) |
+
+## O que já foi verificado
+
+- **`docs/banco/schema.sql`:** roda sem erros no PostgreSQL 16 e cria 46 tabelas, todas com RLS ativa e forçada.
+- **`docs/banco/teste_rls.sql`:** 14 verificações passaram. Com um usuário comum do banco, a clínica A não lê, não altera, não insere e não referencia dados da clínica B. Sem a clínica definida, nada fica visível.
+- **`docs/api/openapi.yaml`:** válido no `openapi-spec-validator`, com 135 operações, cada uma com os perfis autorizados.
+
+### Como reproduzir
+
+```bash
+createdb neurocare
+psql -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/schema.sql
+psql -v ON_ERROR_STOP=1 -d neurocare -f docs/banco/teste_rls.sql   # roda em transação e desfaz tudo no final
+uvx openapi-spec-validator docs/api/openapi.yaml
+```
+
+## Protótipo navegável
+
+O protótipo é feito só com HTML e CSS e não precisa de instalação: abra `prototipo/index.html` no navegador. Ele tem login com 2FA, dashboard da clínica, "Meu dia" do terapeuta, perfil da criança com abas, painel de evolução, registro de sessão, agenda, relatórios e o portal dos pais, pensado para celular. Mais detalhes em [`docs/10_prototipo.md`](docs/10_prototipo.md).
+
+## Estrutura do repositório
+
+```
+docs/        planejamento, decisões, esquema do banco e contrato da API
+prototipo/   protótipo visual navegável (HTML/CSS)
+backend/     API FastAPI (a partir da etapa 1)
+frontend/    aplicação Next.js (a partir da etapa 1)
+infra/       Docker Compose e infraestrutura (a partir da etapa 1)
+```
+
+## Regras do repositório
+
+- **Dados:** nenhum dado real de paciente, em nenhum lugar. Seeds, testes e imagens usam apenas dados fictícios.
+- **Segredos:** nenhuma senha, token ou chave no Git. Configuração via `.env`, que fica fora do versionamento, e `.env.example`.
+- **Branches:**
+  - `feature/<modulo>` para funcionalidades;
+  - `fix/<descricao>` para correções;
+  - `docs/<assunto>` para documentação.
+- **Commits:** Conventional Commits em português.
+- **Escopo:** funcionalidades novas só entram depois de aprovadas em [`docs/00_requisitos.md`](docs/00_requisitos.md).
+
+## Licença
+
+Todos os direitos reservados. O código está público para fins de portfólio e avaliação; o uso, a cópia ou a distribuição exigem autorização do autor.
+
+## Autor
+
+**Felipe Barboza** · [LinkedIn](https://www.linkedin.com/in/felipe-barboza) · [GitHub](https://github.com/FelipeBarboza1990)
