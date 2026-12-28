@@ -46,7 +46,13 @@ def _incluir_nome(
 def executar() -> None:
     if context.is_offline_mode():
         raise RuntimeError("Modo offline (--sql) não é suportado: a migração lê arquivos SQL.")
-    engine = create_engine(_url(), poolclass=pool.NullPool)
+    # search_path fixo em public: com o padrão "$user", public, um login chamado "neurothay"
+    # (dono no Compose e superusuário na CI) tornaria o schema neurothay o padrão da conexão.
+    # O SQLAlchemy então refletiria as tabelas sem schema e o "alembic check" as daria como
+    # ausentes. Os arquivos SQL da migração qualificam os nomes, então não dependem disso.
+    engine = create_engine(
+        _url(), poolclass=pool.NullPool, connect_args={"options": "-c search_path=public"}
+    )
     with engine.connect() as conexao:
         context.configure(
             connection=conexao,
