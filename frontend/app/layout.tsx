@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { ProvedorSessao } from "@/lib/autenticacao/sessao";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,7 +21,7 @@ export default function LayoutRaiz({ children }: LayoutProps<"/">) {
         >
           Pular para o conteúdo
         </a>
-        {children}
+        <ProvedorSessao>{children}</ProvedorSessao>
       </body>
     </html>
   );

@@ -1,0 +1,64 @@
+import type { components, paths } from "@/lib/api/esquema";
+
+/** Esquemas do contrato (`components.schemas` de docs/api/openapi.yaml). */
+export type Esquemas = components["schemas"];
+
+export type Perfil = Esquemas["Perfil"];
+export type Tokens = Esquemas["Tokens"];
+export type ResultadoLogin = Esquemas["ResultadoLogin"];
+export type ContextoDisponivel = Esquemas["ContextoDisponivel"];
+export type UsuarioAtual = Esquemas["UsuarioAtual"];
+export type Vinculo = Esquemas["Vinculo"];
+export type Convite = Esquemas["Convite"];
+export type Clinica = Esquemas["Clinica"];
+
+export type Metodo = "get" | "post" | "put" | "patch" | "delete";
+
+/** Caminhos do contrato que aceitam o método `M`. */
+export type CaminhoCom<M extends Metodo> = {
+  [C in keyof paths]: paths[C][M] extends { responses: unknown } ? C : never;
+}[keyof paths];
+
+export type Operacao<C extends keyof paths, M extends Metodo> = NonNullable<paths[C][M]>;
+
+type ParametrosCaminho<Op> = Op extends { parameters: { path: infer P } } ? P : never;
+type ParametrosConsulta<Op> = Op extends { parameters: { query?: infer Q } }
+  ? NonNullable<Q>
+  : never;
+type CorpoDe<Op> = Op extends { requestBody: { content: { "application/json": infer B } } }
+  ? B
+  : Op extends { requestBody?: infer R }
+    ? [NonNullable<R>] extends [never]
+      ? never
+      : NonNullable<R> extends { content: { "application/json": infer B } }
+        ? B | undefined
+        : never
+    : never;
+
+/** Corpo das respostas de sucesso (2xx); `undefined` para respostas sem corpo (204). */
+export type RespostaDe<Op> = Op extends { responses: infer R }
+  ? {
+      [K in keyof R]: K extends 200 | 201 | 202 | 204
+        ? R[K] extends { content: { "application/json": infer J } }
+          ? J
+          : undefined
+        : never;
+    }[keyof R]
+  : never;
+
+/** Opções da chamada, exigindo só o que a operação pede (caminho, consulta, corpo). */
+export type OpcoesChamada<Op> = ([ParametrosCaminho<Op>] extends [never]
+  ? { caminho?: never }
+  : { caminho: ParametrosCaminho<Op> }) &
+  ([ParametrosConsulta<Op>] extends [never]
+    ? { consulta?: never }
+    : { consulta?: ParametrosConsulta<Op> }) &
+  ([CorpoDe<Op>] extends [never] ? { corpo?: never } : { corpo: CorpoDe<Op> }) & {
+    signal?: AbortSignal;
+  };
+
+/** Opções viram argumento opcional quando nada é obrigatório. */
+export type ArgsChamada<Op> =
+  Record<string, never> extends OpcoesChamada<Op>
+    ? [opcoes?: OpcoesChamada<Op>]
+    : [opcoes: OpcoesChamada<Op>];

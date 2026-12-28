@@ -1,7 +1,11 @@
 import { CascaClinica } from "@/components/casca/casca-clinica";
+import { GuardaRota } from "@/components/casca/guarda-rota";
 
-/* Até a etapa 3 (identidade e acesso) não há sessão: a casca mostra o menu do gestor,
-   o mais completo. Depois, o perfil virá do usuário autenticado. */
+/** Área da equipe da clínica: só com sessão e perfil de equipe (o menu segue o perfil). */
 export default function LayoutClinica({ children }: LayoutProps<"/">) {
-  return <CascaClinica perfil="gestor">{children}</CascaClinica>;
+  return (
+    <GuardaRota>
+      <CascaClinica>{children}</CascaClinica>
+    </GuardaRota>
+  );
 }
