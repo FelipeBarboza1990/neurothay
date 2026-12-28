@@ -33,6 +33,9 @@ RUN groupadd --system --gid 10001 neurothay \
     && useradd --system --uid 10001 --gid neurothay --no-create-home --shell /usr/sbin/nologin neurothay
 WORKDIR /app
 COPY --from=construcao --chown=root:root /app/.venv /app/.venv
+# Migrações (serviço "migracoes" do Compose e job de deploy): alembic upgrade head em /app.
+COPY --chown=root:root alembic.ini ./
+COPY --chown=root:root migrations ./migrations
 
 USER 10001:10001
 EXPOSE 8000

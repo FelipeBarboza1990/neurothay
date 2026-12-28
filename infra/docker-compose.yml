@@ -2,6 +2,11 @@
 #
 #   cp infra/.env.example infra/.env        # valores só de desenvolvimento
 #   docker compose -f infra/docker-compose.yml up -d --build --wait
+#   docker compose -f infra/docker-compose.yml --profile seeds run --rm seeds   # dados fictícios
+#
+# Banco: na criação do volume, infra/postgres/ cria os papéis e o login da API (neurothay_api);
+# o serviço "migracoes" aplica "alembic upgrade head" antes de a API subir. Volume criado antes
+# da etapa 2 não tem o login da API: recrie com "docker compose down --volumes".
 #
 # Portas publicadas apenas em 127.0.0.1: nada fica exposto na rede local.
 #   API          http://localhost:8000/v1/saude   (Swagger em /v1/docs)
@@ -23,10 +28,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER em infra/.env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em infra/.env}
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+      NEUROTHAY_SENHA_API: ${NEUROTHAY_SENHA_API:?defina NEUROTHAY_SENHA_API em infra/.env}
     ports:
       - "127.0.0.1:${POSTGRES_PORTA:-5432}:5432"
     volumes:
       - postgres-dados:/var/lib/postgresql/data
+      - ./postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
@@ -99,19 +106,55 @@ services:
     # A imagem já declara HEALTHCHECK (/mailpit readyz).
     restart: unless-stopped
 
-  api:
-    build:
+  # Execução única antes da API: migrações com o superusuário local (dono do esquema).
+  migracoes:
+    build: &build-api
       context: ../backend
       dockerfile: ../infra/docker/api.Dockerfile
     image: neurothay-api:local
+    command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
         condition: service_healthy
+    environment:
+      NEUROTHAY_BANCO_URL_MIGRACOES: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: "no"
+
+  # Dados fictícios (opcional): docker compose --profile seeds run --rm seeds
+  seeds:
+    profiles: [seeds]
+    build: *build-api
+    image: neurothay-api:local
+    command: ["python", "-m", "neurothay.seeds"]
+    depends_on:
+      migracoes:
+        condition: service_completed_successfully
+    environment:
+      NEUROTHAY_AMBIENTE: local
+      NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay_api:${NEUROTHAY_SENHA_API}@postgres:5432/${POSTGRES_DB}
+      NEUROTHAY_BANCO_URL_MIGRACOES: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: "no"
+
+  api:
+    build: *build-api
+    image: neurothay-api:local
+    depends_on:
+      migracoes:
+        condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
     environment:
       NEUROTHAY_AMBIENTE: local
-      NEUROTHAY_BANCO_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # Login da API, membro só de neurothay_app: sem BYPASSRLS e sem acesso de dono.
+      NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay_api:${NEUROTHAY_SENHA_API}@postgres:5432/${POSTGRES_DB}
       NEUROTHAY_CORS_ORIGENS: ${NEUROTHAY_CORS_ORIGENS:-http://localhost:3000}
       NEUROTHAY_NIVEL_LOG: ${NEUROTHAY_NIVEL_LOG:-INFO}
     ports:
