@@ -1,7 +1,9 @@
-# Contexto de build: backend/. Só pyproject.toml, uv.lock e src/ entram na imagem.
+# Contexto de build: backend/. Só pyproject.toml, uv.lock, src/ e as migrações entram na imagem.
 **
 !pyproject.toml
 !uv.lock
 !src/**
+!alembic.ini
+!migrations/**
 **/__pycache__
 **/*.py[cod]
