@@ -120,7 +120,7 @@
 
   function verificarCredenciais(email, senha) {
     const perfil = CONTAS_DEMO[String(email).trim().toLowerCase()];
-    return perfil && senha === DEMO_SENHA ? perfil : null;
+    return perfil && String(senha).trim() === DEMO_SENHA ? perfil : null;
   }
 
   function iniciarSessao(perfil) {
