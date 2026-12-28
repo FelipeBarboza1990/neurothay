@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard da clínica · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body data-perfil="gestor" data-ativo="dashboard">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header id="topo-movel" class="topo-movel"></header>
+  <div class="app">
+    <aside id="lateral" class="lateral" aria-label="Navegação"></aside>
+    <main id="conteudo" class="principal" tabindex="-1">
+      <div class="conteudo pilha">
+        <div class="cabecalho-pagina" style="margin-bottom:0">
+          <div>
+            <h1>Dashboard da clínica</h1>
+            <p>Semana de 9 a 13 de março de 2026 · dados até terça, 10/03, 10:50</p>
+          </div>
+          <div class="acoes">
+            <label class="so-leitor" for="periodo">Período</label>
+            <select id="periodo" style="width:auto">
+              <option>Esta semana</option>
+              <option>Semana anterior</option>
+              <option>Este mês</option>
+            </select>
+            <a class="botao botao--primario" href="agenda.html?perfil=gestor#novo-agendamento">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-mais"></use></svg>Novo agendamento</a>
+          </div>
+        </div>
+
+        <section aria-labelledby="titulo-indicadores">
+          <h2 id="titulo-indicadores" class="so-leitor">Indicadores da semana</h2>
+          <div class="kpis">
+            <article class="cartao kpi">
+              <span class="rotulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Sessões realizadas</span>
+              <span class="valor">72</span>
+              <span class="contexto">de 214 agendadas na semana</span>
+            </article>
+            <article class="cartao kpi">
+              <span class="rotulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-falta"></use></svg>Faltas</span>
+              <span class="valor">8,9%</span>
+              <span class="contexto">7 de 79 sessões · semana anterior 9,6%</span>
+            </article>
+            <article class="cartao kpi">
+              <span class="rotulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-agenda"></use></svg>Ocupação</span>
+              <span class="valor">78%</span>
+              <span class="contexto">da agenda: 214 de 276 horários</span>
+            </article>
+            <article class="cartao kpi">
+              <span class="rotulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-pessoas"></use></svg>Pacientes ativos</span>
+              <span class="valor">64</span>
+              <span class="contexto">3 novos em março</span>
+            </article>
+            <article class="cartao kpi kpi--atencao">
+              <span class="rotulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alerta"></use></svg>Revisões vencidas</span>
+              <span class="valor">5</span>
+              <span class="contexto">planos terapêuticos · <a href="#revisoes">ver quais</a></span>
+            </article>
+          </div>
+        </section>
+
+        <div class="grade-2-1">
+          <section class="cartao" aria-labelledby="titulo-sessoes-dia">
+            <header>
+              <h2 id="titulo-sessoes-dia">Sessões por dia</h2>
+              <p>Segunda a sexta desta semana</p>
+            </header>
+            <div id="g-sessoes"></div>
+          </section>
+          <section class="cartao" aria-labelledby="titulo-ocupacao">
+            <header>
+              <h2 id="titulo-ocupacao">Ocupação por profissional</h2>
+              <p>Horários agendados</p>
+            </header>
+            <ul class="barras-h">
+              <li><span class="nome"><span>Ana Souza</span><span class="suave">Fonoaudiologia</span></span><span class="trilho"><span class="preenchido" style="width:92%"></span></span><span class="valor">92%</span></li>
+              <li><span class="nome"><span>Fábio Nunes</span><span class="suave">Análise do comportamento</span></span><span class="trilho"><span class="preenchido" style="width:88%"></span></span><span class="valor">88%</span></li>
+              <li><span class="nome"><span>Bruno Lima</span><span class="suave">Terapia ocupacional</span></span><span class="trilho"><span class="preenchido" style="width:85%"></span></span><span class="valor">85%</span></li>
+              <li><span class="nome"><span>Carla Mendes</span><span class="suave">Psicologia</span></span><span class="trilho"><span class="preenchido" style="width:80%"></span></span><span class="valor">80%</span></li>
+              <li><span class="nome"><span>Elisa Rocha</span><span class="suave">Psicopedagogia</span></span><span class="trilho"><span class="preenchido" style="width:71%"></span></span><span class="valor">71%</span></li>
+              <li><span class="nome"><span>Diego Alves</span><span class="suave">Fisioterapia</span></span><span class="trilho"><span class="preenchido" style="width:64%"></span></span><span class="valor">64%</span></li>
+            </ul>
+          </section>
+        </div>
+
+        <div class="grade-1-1">
+          <section class="cartao" aria-labelledby="titulo-faltas">
+            <header>
+              <h2 id="titulo-faltas">Faltas nas últimas 8 semanas</h2>
+              <p>Percentual das sessões previstas</p>
+            </header>
+            <div id="g-faltas"></div>
+          </section>
+          <section class="cartao" id="revisoes" aria-labelledby="titulo-revisoes">
+            <header>
+              <h2 id="titulo-revisoes">Planos com revisão vencida</h2>
+              <p>5 planos</p>
+            </header>
+            <div class="tabela-rolagem">
+              <table>
+                <thead><tr><th scope="col">Criança</th><th scope="col">Responsável pela revisão</th><th scope="col" class="num">Venceu em</th></tr></thead>
+                <tbody>
+                  <tr><td>Davi R.</td><td>Carla Mendes</td><td class="num">02/03 <span class="suave">(8 dias)</span></td></tr>
+                  <tr><td>Manuela P.</td><td>Bruno Lima</td><td class="num">04/03 <span class="suave">(6 dias)</span></td></tr>
+                  <tr><td>Rafael G.</td><td>Fábio Nunes</td><td class="num">05/03 <span class="suave">(5 dias)</span></td></tr>
+                  <tr><td>Beatriz L.</td><td>Elisa Rocha</td><td class="num">07/03 <span class="suave">(3 dias)</span></td></tr>
+                  <tr><td>Gabriel S.</td><td>Ana Souza</td><td class="num">09/03 <span class="suave">(1 dia)</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="suave pequeno" style="margin-top:1rem">O gestor vê só a data de revisão. O conteúdo do plano fica restrito à equipe de cada criança.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div id="barra-inferior" class="barra-inferior"></div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    NC.grafico(document.getElementById('g-sessoes'), {
+      tipo: 'barras', empilhado: true, totais: true, altura: 330,
+      descricao: 'Sessões por dia nesta semana. Segunda: 40 realizadas e 4 faltas. Terça: 32 realizadas, 3 faltas e 9 agendadas. Quarta: 43 agendadas. Quinta: 42 agendadas. Sexta: 41 agendadas.',
+      rotuloEixo: 'Dia',
+      rotulos: ['Seg 09/03', 'Ter 10/03', 'Qua 11/03', 'Qui 12/03', 'Sex 13/03'],
+      min: 0, max: 50, ticks: [0, 10, 20, 30, 40, 50],
+      series: [
+        { nome: 'Realizadas', cor: '#2b6776', valores: [40, 32, 0, 0, 0] },
+        { nome: 'Faltas', cor: '#b7792a', valores: [4, 3, 0, 0, 0] },
+        { nome: 'Agendadas', cor: '#b9c6cc', contorno: '#6f7f88', valores: [0, 9, 43, 42, 41] }
+      ]
+    });
+    NC.grafico(document.getElementById('g-faltas'), {
+      tipo: 'linha', altura: 240, unidade: '%',
+      descricao: 'Percentual de faltas nas últimas 8 semanas: 11,2; 9,8; 10,5; 12,1; 9,0; 8,4; 9,6 e 8,9 por cento na semana atual, ainda parcial.',
+      rotuloEixo: 'Semana',
+      rotulos: ['19/01', '26/01', '02/02', '09/02', '16/02', '23/02', '02/03', '09/03'],
+      min: 0, max: 15, ticks: [0, 5, 10, 15],
+      series: [{ nome: 'Faltas', cor: '#2b6776', valores: [11.2, 9.8, 10.5, 12.1, 9.0, 8.4, 9.6, 8.9] }]
+    });
+  </script>
+</body>
+</html>

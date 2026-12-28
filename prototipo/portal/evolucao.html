@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b6776">
+  <title>Evolução · Portal dos responsáveis · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="../assets/estilo.css">
+</head>
+<body class="portal" data-ativo="evolucao">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header class="portal-topo">
+    <a class="marca" href="../index.html">Neuro<span>Care</span></a>
+    <span class="crianca-chip"><span class="avatar" aria-hidden="true">LF</span>Lucas F.</span>
+  </header>
+  <main id="conteudo" class="portal-conteudo" tabindex="-1">
+    <div class="cabecalho-pagina">
+      <h1>Evolução do Lucas</h1>
+      <p>O que a equipe liberou para vocês. Atualizado em 04/03/2026.</p>
+    </div>
+
+    <section class="cartao" aria-labelledby="t-resumo">
+      <h2 id="t-resumo">Resumo</h2>
+      <div class="contagem">
+        <div><span class="valor" style="color:var(--ok)">2</span><br>objetivos alcançados</div>
+        <div><span class="valor" style="color:var(--acento-forte)">3</span><br>em andamento</div>
+      </div>
+      <p style="margin-top:1rem">Presença em fevereiro: <span class="forte">20 de 22 sessões</span>.</p>
+    </section>
+
+    <section aria-labelledby="t-objetivos" class="pilha-p">
+      <h2 id="t-objetivos" style="margin:0">Objetivos em andamento</h2>
+      <article class="cartao pilha-p">
+        <div class="linha"><h3 style="margin:0">Pedir ajuda ou pausa</h3><span class="status status--acento"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alvo"></use></svg>Em andamento</span></div>
+        <p class="suave pequeno">Fonoaudiologia · percentual das vezes em que pediu</p>
+        <div id="g-o1"></div>
+        <p><span class="forte">Da Ana:</span> "O Lucas está usando o cartão de pausa cada vez mais. Em casa, deixem o cartão à vista na sala."</p>
+      </article>
+      <article class="cartao pilha-p">
+        <div class="linha"><h3 style="margin:0">Vestir a camiseta</h3><span class="status status--acento"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alvo"></use></svg>Em andamento</span></div>
+        <p class="suave pequeno">Terapia ocupacional · de 0 (com ajuda total) a 4 (sozinho)</p>
+        <div id="g-o3"></div>
+        <p><span class="forte">Do Bruno:</span> "Ele já veste sozinho quando a camiseta está com a frente virada para baixo."</p>
+      </article>
+      <article class="cartao pilha-p">
+        <div class="linha"><h3 style="margin:0">Trocar de atividade com aviso</h3><span class="status status--acento"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alvo"></use></svg>Em andamento</span></div>
+        <p class="suave pequeno">Análise do comportamento · percentual das trocas tranquilas</p>
+        <div id="g-o4"></div>
+      </article>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-alcancados">
+      <h2 id="t-alcancados">Alcançados</h2>
+      <ul class="lista">
+        <li class="linha"><span>Nomear 20 figuras do dia a dia</span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>12/02</span></li>
+        <li class="linha"><span>Esperar a vez num jogo com um colega</span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>20/02</span></li>
+      </ul>
+    </section>
+
+    <section class="cartao" id="relatorios" aria-labelledby="t-relatorios" tabindex="-1">
+      <h2 id="t-relatorios">Relatórios liberados</h2>
+      <ul class="lista">
+        <li class="pilha-p" style="gap:.5rem"><span><span class="forte">Evolução em terapia ocupacional</span><br><span class="suave pequeno">Dezembro a fevereiro · Bruno Lima · liberado em 04/03</span></span>
+          <a class="botao botao--secundario botao--pequeno" href="#" data-fora style="width:fit-content"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-baixar"></use></svg>Baixar PDF</a></li>
+        <li class="pilha-p" style="gap:.5rem"><span><span class="forte">Evolução multidisciplinar</span><br><span class="suave pequeno">Outubro a dezembro · equipe do Lucas · liberado em 10/01</span></span>
+          <a class="botao botao--secundario botao--pequeno" href="#" data-fora style="width:fit-content"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-baixar"></use></svg>Baixar PDF</a></li>
+      </ul>
+    </section>
+  </main>
+  <div id="portal-barra" class="portal-barra"></div>
+  <script src="../assets/app.js"></script>
+  <script>
+    const MESES = ['Out', 'Nov', 'Dez', 'Jan', 'Fev'];
+    const pct = { min: 0, max: 100, ticks: [0, 50, 100], unidade: '%' };
+    NC.grafico(document.getElementById('g-o1'), Object.assign({ tipo: 'linha', altura: 170, rotulos: MESES, rotuloEixo: 'Mês',
+      meta: { valor: 80, rotulo: 'Objetivo: 80%' },
+      descricao: 'Pedir ajuda ou pausa: 20% em outubro, 28% em novembro, 35% em dezembro, 44% em janeiro e 52% em fevereiro. Objetivo: 80%.',
+      series: [{ nome: 'Média do mês', cor: '#2b6776', valores: [20, 28, 35, 44, 52] }] }, pct));
+    NC.grafico(document.getElementById('g-o3'), { tipo: 'linha', altura: 170, rotulos: MESES, rotuloEixo: 'Mês', min: 0, max: 4, ticks: [0, 2, 4],
+      meta: { valor: 3, rotulo: 'Objetivo: nível 3' },
+      descricao: 'Vestir a camiseta: nível 1 em outubro e novembro, 1,5 em dezembro, 2 em janeiro e fevereiro. Objetivo: nível 3.',
+      series: [{ nome: 'Média do mês', cor: '#2b6776', valores: [1, 1, 1.5, 2, 2] }] });
+    NC.grafico(document.getElementById('g-o4'), Object.assign({ tipo: 'linha', altura: 170, rotulos: MESES, rotuloEixo: 'Mês',
+      meta: { valor: 80, rotulo: 'Objetivo: 80%' },
+      descricao: 'Trocar de atividade com aviso: 30% em outubro, 34% em novembro, 41% em dezembro, 47% em janeiro e 55% em fevereiro. Objetivo: 80%.',
+      series: [{ nome: 'Média do mês', cor: '#2b6776', valores: [30, 34, 41, 47, 55] }] }, pct));
+  </script>
+</body>
+</html>

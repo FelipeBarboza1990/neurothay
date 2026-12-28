@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <main id="conteudo" class="pagina-login">
+    <section class="login-form" aria-labelledby="titulo-login">
+      <div class="caixa-login">
+        <p class="marca" style="padding:0">Neuro<span>Care</span></p>
+
+        <!-- Passo 1: e-mail e senha -->
+        <div id="passo-1" class="pilha-p">
+          <ol class="passos" aria-label="Etapas do acesso">
+            <li aria-current="step"><span class="avatar" style="width:1.6rem;height:1.6rem;font-size:.8rem">1</span>E-mail e senha</li>
+            <li><span class="avatar" style="width:1.6rem;height:1.6rem;font-size:.8rem;background:var(--neutro-suave);color:var(--texto-suave)">2</span>Código de verificação</li>
+          </ol>
+          <h1 id="titulo-login">Entrar</h1>
+          <p class="suave">Use o e-mail cadastrado pela sua clínica.</p>
+          <form class="formulario" id="form-senha" novalidate>
+            <div class="campo">
+              <label for="email">E-mail</label>
+              <input id="email" type="email" autocomplete="username" value="ana.souza@clinicaexemplo.com.br">
+            </div>
+            <div class="campo">
+              <label for="senha">Senha</label>
+              <input id="senha" type="password" autocomplete="current-password" value="senhaficticia">
+              <a href="#" data-fora class="pequeno">Esqueci minha senha</a>
+            </div>
+            <button class="botao botao--primario botao--bloco" type="submit">Continuar</button>
+          </form>
+        </div>
+
+        <!-- Passo 2: segundo fator (TOTP) -->
+        <div id="passo-2" class="pilha-p" hidden>
+          <ol class="passos" aria-label="Etapas do acesso">
+            <li><span class="avatar" style="width:1.6rem;height:1.6rem;font-size:.8rem;background:var(--ok-suave);color:var(--ok)"><svg class="i" aria-hidden="true" focusable="false" style="width:.9rem;height:.9rem;vertical-align:0"><use href="#i-check"></use></svg></span>E-mail e senha</li>
+            <li aria-current="step"><span class="avatar" style="width:1.6rem;height:1.6rem;font-size:.8rem">2</span>Código de verificação</li>
+          </ol>
+          <h1 id="titulo-2fa" tabindex="-1">Código de verificação</h1>
+          <p class="suave">Abra o aplicativo autenticador do seu celular e digite o código de 6 dígitos da conta NeuroCare.</p>
+          <form class="formulario" id="form-codigo">
+            <div class="campo">
+              <label for="codigo">Código de 6 dígitos</label>
+              <input id="codigo" class="codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="482913">
+            </div>
+            <div class="aviso aviso--neutro">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-escudo"></use></svg>
+              <p>A verificação em duas etapas é obrigatória para a equipe da clínica, porque o sistema guarda dados de saúde de crianças. Para responsáveis, ela é opcional.</p>
+            </div>
+            <button class="botao botao--primario botao--bloco" type="submit">Entrar</button>
+            <button class="botao botao--texto" type="button" id="voltar">Voltar</button>
+          </form>
+        </div>
+
+        <p class="suave pequeno">Recebeu um convite por e-mail? Use o link do convite para criar sua senha.</p>
+      </div>
+    </section>
+
+    <section class="login-lado" aria-labelledby="titulo-demo">
+      <div>
+        <h2 id="titulo-demo">Navegação do protótipo</h2>
+        <p class="suave">Protótipo visual estático com dados fictícios. Escolha um perfil para ver a tela inicial dele.</p>
+      </div>
+      <ul class="perfis-demo">
+        <li><a href="dashboard.html">
+          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-grafico"></use></svg>
+          <b>Gestor da clínica</b><span>Dashboard da clínica</span>
+          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+        <li><a href="agenda.html?perfil=recepcao">
+          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-agenda"></use></svg>
+          <b>Recepção</b><span>Agenda da clínica</span>
+          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+        <li><a href="meu-dia.html">
+          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-inicio"></use></svg>
+          <b>Profissional</b><span>Meu dia, perfil da criança, registrar sessão</span>
+          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+        <li><a href="portal/inicio.html">
+          <svg class="i i--g" aria-hidden="true" focusable="false"><use href="#i-casa"></use></svg>
+          <b>Responsável</b><span>Portal dos pais (melhor em tela de celular)</span>
+          <svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="assets/app.js"></script>
+  <script>
+    document.getElementById('form-senha').addEventListener('submit', e => {
+      e.preventDefault();
+      document.getElementById('passo-1').hidden = true;
+      document.getElementById('passo-2').hidden = false;
+      document.getElementById('titulo-2fa').focus();
+    });
+    document.getElementById('form-codigo').addEventListener('submit', e => { e.preventDefault(); location.href = 'meu-dia.html'; });
+    document.getElementById('voltar').addEventListener('click', () => {
+      document.getElementById('passo-2').hidden = true;
+      document.getElementById('passo-1').hidden = false;
+      document.getElementById('email').focus();
+    });
+    if (location.hash === '#codigo') {
+      document.getElementById('passo-1').hidden = true;
+      document.getElementById('passo-2').hidden = false;
+    }
+  </script>
+</body>
+</html>

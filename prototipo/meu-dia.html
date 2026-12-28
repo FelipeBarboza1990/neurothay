@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meu dia · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body data-perfil="profissional" data-ativo="meu-dia">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header id="topo-movel" class="topo-movel"></header>
+  <div class="app">
+    <aside id="lateral" class="lateral" aria-label="Navegação"></aside>
+    <main id="conteudo" class="principal" tabindex="-1">
+      <div class="conteudo pilha">
+        <div class="cabecalho-pagina" style="margin-bottom:0">
+          <div>
+            <h1>Bom dia, Ana</h1>
+            <p>Terça-feira, 10 de março de 2026 · 7 sessões hoje</p>
+          </div>
+          <a class="botao botao--primario" href="registrar-sessao.html">
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-registrar"></use></svg>Registrar sessão de Lucas F.</a>
+        </div>
+
+        <div class="grade-2-1">
+          <section class="cartao" aria-labelledby="titulo-hoje">
+            <header>
+              <h2 id="titulo-hoje">Sessões de hoje</h2>
+              <p>Todas na Sala 2</p>
+            </header>
+            <ol class="lista">
+              <li class="sessao">
+                <span class="hora">08:00<small>50 min</small></span>
+                <span><a class="quem" href="crianca.html">Helena M.</a><br><span class="onde">Registro feito às 08:58</span></span>
+                <span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Realizada</span>
+              </li>
+              <li class="sessao">
+                <span class="hora">09:00<small>50 min</small></span>
+                <span><a class="quem" href="crianca.html">Lucas F.</a><br><span class="onde">Registro pendente</span></span>
+                <span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Realizada</span>
+              </li>
+              <li class="sessao">
+                <span class="hora">10:00<small>50 min</small></span>
+                <span><a class="quem" href="crianca.html">Davi R.</a><br><span class="onde">Falta justificada pela família: consulta médica</span></span>
+                <span class="status status--falta"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-falta"></use></svg>Falta</span>
+              </li>
+              <li class="sessao sessao--agora">
+                <span class="hora">11:00<small>em 10 min</small></span>
+                <span><a class="quem" href="crianca.html">Sofia A.</a><br><span class="onde">Próxima sessão · prefere começar pela atividade de música</span></span>
+                <span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span>
+              </li>
+              <li class="sessao">
+                <span class="hora">14:00<small>50 min</small></span>
+                <span><a class="quem" href="crianca.html">Miguel T.</a></span>
+                <span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span>
+              </li>
+              <li class="sessao">
+                <span class="hora">15:00<small>50 min</small></span>
+                <span><a class="quem" href="crianca.html">Alice B.</a></span>
+                <span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span>
+              </li>
+              <li class="sessao">
+                <span class="hora">16:00<small>50 min</small></span>
+                <span><a class="quem" href="crianca.html">Theo C.</a></span>
+                <span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span>
+              </li>
+            </ol>
+          </section>
+
+          <div class="pilha">
+            <section class="cartao" aria-labelledby="titulo-pendencias">
+              <header>
+                <h2 id="titulo-pendencias">Registros pendentes</h2>
+                <p>2 sessões</p>
+              </header>
+              <ul class="lista">
+                <li class="linha">
+                  <span><span class="forte">Lucas F.</span><br><span class="suave pequeno">Hoje, 09:00</span></span>
+                  <a class="botao botao--secundario botao--pequeno" href="registrar-sessao.html">Registrar</a>
+                </li>
+                <li class="linha">
+                  <span><span class="forte">Theo C.</span><br><span class="suave pequeno">Ontem, 16:00</span></span>
+                  <a class="botao botao--secundario botao--pequeno" href="registrar-sessao.html">Registrar</a>
+                </li>
+              </ul>
+            </section>
+
+            <section class="cartao" aria-labelledby="titulo-revisoes">
+              <header>
+                <h2 id="titulo-revisoes">Revisões de plano</h2>
+              </header>
+              <ul class="lista">
+                <li class="pilha-p" style="gap:.35rem">
+                  <span class="linha"><span class="forte">Gabriel S.</span><span class="status status--falta"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alerta"></use></svg>Vencida</span></span>
+                  <span class="suave pequeno">Revisão prevista para 09/03. <a href="crianca.html#plano">Abrir plano</a></span>
+                </li>
+                <li class="pilha-p" style="gap:.35rem">
+                  <span class="linha"><span class="forte">Alice B.</span><span class="status status--neutro"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Em 3 dias</span></span>
+                  <span class="suave pequeno">Revisão prevista para 13/03. <a href="crianca.html#plano">Abrir plano</a></span>
+                </li>
+              </ul>
+            </section>
+
+            <section class="cartao cartao--plano" aria-labelledby="titulo-familia">
+              <header>
+                <h2 id="titulo-familia">Novidades das famílias</h2>
+              </header>
+              <p><span class="forte">Mariana F.</span>, mãe de Lucas F., registrou uma observação ontem.</p>
+              <a href="crianca.html#familia">Ler observação</a>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div id="barra-inferior" class="barra-inferior"></div>
+  <script src="assets/app.js"></script>
+</body>
+</html>

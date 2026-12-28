@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registrar sessão · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body data-perfil="profissional" data-ativo="registrar">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header id="topo-movel" class="topo-movel"></header>
+  <div class="app">
+    <aside id="lateral" class="lateral" aria-label="Navegação"></aside>
+    <main id="conteudo" class="principal" tabindex="-1">
+      <div class="conteudo" style="max-width:880px">
+        <nav class="trilha" aria-label="Você está em">
+          <ol>
+            <li><a href="meu-dia.html">Meu dia</a></li>
+            <li aria-current="page">Registrar sessão</li>
+          </ol>
+        </nav>
+        <div class="cabecalho-pagina">
+          <div>
+            <h1>Registrar sessão</h1>
+            <p><a href="crianca.html">Lucas F.</a> · hoje, 10/03, 09:00 às 09:50 · Sala 2 · Fonoaudiologia</p>
+          </div>
+        </div>
+
+        <form id="form-registro" class="cartao formulario" data-aviso="Sessão registrada. A medida entra no painel de evolução do Lucas.">
+          <div class="alertas-sensoriais" style="margin-top:0">
+            <span class="titulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alerta"></use></svg>Atenção sensorial:</span>
+            <ul><li>sons altos e repentinos</li><li>luz forte</li><li>toque leve sem aviso</li></ul>
+          </div>
+
+          <fieldset>
+            <legend>Presença</legend>
+            <div class="opcoes" id="presenca">
+              <label class="opcao"><input type="radio" name="presenca" value="presente" checked><span><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Presente</span></label>
+              <label class="opcao"><input type="radio" name="presenca" value="falta-j"><span><svg class="i" aria-hidden="true" focusable="false"><use href="#i-falta"></use></svg>Falta justificada</span></label>
+              <label class="opcao"><input type="radio" name="presenca" value="falta"><span><svg class="i" aria-hidden="true" focusable="false"><use href="#i-falta"></use></svg>Falta sem justificativa</span></label>
+            </div>
+          </fieldset>
+
+          <div class="campo" id="campo-justificativa" hidden>
+            <label for="justificativa">Justificativa da falta</label>
+            <input id="justificativa" type="text" placeholder="Ex.: consulta médica, informada pela mãe">
+          </div>
+
+          <div id="bloco-atendimento" class="formulario">
+            <fieldset>
+              <legend>Objetivos trabalhados</legend>
+              <p class="suave pequeno" style="margin:-.25rem 0 .75rem">Objetivos ativos do plano na sua área. Marque os trabalhados hoje e registre a medida definida em cada um.</p>
+              <div class="pilha-p">
+                <div class="objetivo-registro" data-ativo="true">
+                  <label class="caixa"><input type="checkbox" checked data-objetivo>
+                    <span><span class="forte">Pedir ajuda ou pausa com cartão ou fala</span><br><span class="suave pequeno">Medida: percentual de oportunidades com pedido · última: 60%</span></span></label>
+                  <div class="medida campo" style="max-width:280px">
+                    <label for="m1">Percentual nesta sessão</label>
+                    <div class="linha-inicio"><input id="m1" type="number" min="0" max="100" step="5" value="65" style="max-width:8rem"><span aria-hidden="true">%</span></div>
+                  </div>
+                </div>
+                <div class="objetivo-registro" data-ativo="true">
+                  <label class="caixa"><input type="checkbox" checked data-objetivo>
+                    <span><span class="forte">Usar frases de 3 palavras para pedir</span><br><span class="suave pequeno">Medida: percentual de pedidos com 3 palavras · última: 35%</span></span></label>
+                  <div class="medida campo" style="max-width:280px">
+                    <label for="m2">Percentual nesta sessão</label>
+                    <div class="linha-inicio"><input id="m2" type="number" min="0" max="100" step="5" value="40" style="max-width:8rem"><span aria-hidden="true">%</span></div>
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+
+            <div class="campo">
+              <label for="atividades">Atividades realizadas</label>
+              <input id="atividades" type="text" value="Rotina visual; jogo de trens com pedidos; massinha com escolha por cartões">
+            </div>
+
+            <div class="campo">
+              <label for="observacao">Observação</label>
+              <span class="ajuda" id="ajuda-obs">O que a equipe precisa saber desta sessão. Visível só para a equipe do Lucas.</span>
+              <textarea id="observacao" aria-describedby="ajuda-obs">Pediu "pausa" com o cartão duas vezes sem dica. Na segunda, disse "quero pausa". Ficou incomodado com o barulho da obra ao lado; usou o fone por 10 minutos.</textarea>
+            </div>
+          </div>
+
+          <div class="barra-acoes-form">
+            <span class="suave pequeno" style="margin-right:auto">Leva cerca de 2 minutos</span>
+            <button class="botao botao--secundario" type="button" data-rascunho>Salvar rascunho</button>
+            <button class="botao botao--primario" type="submit"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Salvar registro</button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+  <div id="barra-inferior" class="barra-inferior"></div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      const atendimento = document.getElementById('bloco-atendimento');
+      const justificativa = document.getElementById('campo-justificativa');
+      document.querySelectorAll('input[name="presenca"]').forEach(r => r.addEventListener('change', () => {
+        const valor = document.querySelector('input[name="presenca"]:checked').value;
+        atendimento.hidden = valor !== 'presente';
+        justificativa.hidden = valor !== 'falta-j';
+      }));
+      document.querySelectorAll('[data-objetivo]').forEach(caixa => caixa.addEventListener('change', () => {
+        const bloco = caixa.closest('.objetivo-registro');
+        bloco.dataset.ativo = String(caixa.checked);
+        bloco.querySelector('.medida input').disabled = !caixa.checked;
+      }));
+      document.querySelector('[data-rascunho]').addEventListener('click', () => NC.avisar('Rascunho salvo. Ele continua em Registros pendentes.'));
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lucas F. · Perfil da criança · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body data-perfil="profissional" data-ativo="criancas">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header id="topo-movel" class="topo-movel"></header>
+  <div class="app">
+    <aside id="lateral" class="lateral" aria-label="Navegação"></aside>
+    <main id="conteudo" class="principal" tabindex="-1">
+      <div class="conteudo">
+        <nav class="trilha" aria-label="Você está em">
+          <ol>
+            <li><a href="meu-dia.html">Meu dia</a></li>
+            <li><a href="#" data-fora>Minhas crianças</a></li>
+            <li aria-current="page">Lucas F.</li>
+          </ol>
+        </nav>
+
+        <div class="cabecalho-crianca">
+          <div class="topo">
+            <div class="identidade">
+              <span class="avatar avatar--g" aria-hidden="true">LF</span>
+              <div>
+                <h1>Lucas F.</h1>
+                <span class="dados">6 anos · nascido em 14/08/2019 · Responsável legal: Mariana F. (mãe)</span>
+              </div>
+            </div>
+            <a class="botao botao--secundario" href="registrar-sessao.html">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-registrar"></use></svg>Registrar sessão</a>
+          </div>
+          <section class="alertas-sensoriais" aria-label="Resumo sensorial">
+            <span class="titulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alerta"></use></svg>Atenção sensorial:</span>
+            <ul>
+              <li>sons altos e repentinos</li>
+              <li>luz forte</li>
+              <li>toque leve sem aviso</li>
+            </ul>
+            <span class="ajuda-sensorial"><b>O que ajuda:</b> fone abafador, aviso antes de trocar de atividade, pressão profunda nos ombros</span>
+          </section>
+          <div class="abas" role="tablist" aria-label="Seções do perfil">
+            <button role="tab" id="aba-visao" aria-controls="painel-visao" data-ancora="visao-geral">Visão geral</button>
+            <button role="tab" id="aba-plano" aria-controls="painel-plano" data-ancora="plano">Plano terapêutico</button>
+            <button role="tab" id="aba-evolucao" aria-controls="painel-evolucao" data-ancora="evolucao">Evolução</button>
+            <button role="tab" id="aba-sessoes" aria-controls="painel-sessoes" data-ancora="sessoes">Sessões</button>
+            <button role="tab" id="aba-relatorios" aria-controls="painel-relatorios" data-ancora="relatorios">Relatórios</button>
+            <button role="tab" id="aba-familia" aria-controls="painel-familia" data-ancora="familia">Família</button>
+            <button role="tab" id="aba-equipe" aria-controls="painel-equipe" data-ancora="equipe">Equipe</button>
+          </div>
+        </div>
+
+        <!-- ================= VISÃO GERAL ================= -->
+        <section role="tabpanel" id="painel-visao" aria-labelledby="aba-visao" tabindex="0">
+          <div class="pilha">
+            <div class="grade-2">
+              <section class="cartao" aria-labelledby="t-comunicacao">
+                <header><h2 id="t-comunicacao">Comunicação</h2><span class="status status--acento"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-mensagem"></use></svg>Fala e cartões</span></header>
+                <p>Fala frases curtas, de 2 a 3 palavras, principalmente para pedir. Usa cartões com figuras para escolher atividades e para pedir pausa.</p>
+                <p>Entende instruções simples quando há apoio visual (mostrar o objeto ou a figura).</p>
+                <h3 style="margin-top:1rem">Como falar com o Lucas</h3>
+                <ul class="pilha-p" style="gap:.35rem">
+                  <li>Uma instrução por vez, com frase curta.</li>
+                  <li>Esperar 5 segundos antes de repetir ou dar dica.</li>
+                  <li>Deixar os cartões "ajuda" e "pausa" sempre à vista.</li>
+                </ul>
+              </section>
+
+              <section class="cartao" aria-labelledby="t-sensorial">
+                <header><h2 id="t-sensorial">Sensibilidades sensoriais</h2></header>
+                <div class="tabela-rolagem">
+                  <table>
+                    <thead><tr><th scope="col">Situação</th><th scope="col">Como reage</th><th scope="col">O que ajuda</th></tr></thead>
+                    <tbody>
+                      <tr><td>Sons altos e repentinos (secador de mãos, liquidificador)</td><td>Tapa os ouvidos, pode se jogar no chão</td><td>Fone abafador; avisar antes</td></tr>
+                      <tr><td>Luz fluorescente forte</td><td>Fecha os olhos, recusa a atividade</td><td>Sala 2 com luz reduzida</td></tr>
+                      <tr><td>Toque leve sem aviso</td><td>Se afasta, chora</td><td>Avisar e tocar com firmeza</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p style="margin-top:1rem"><span class="forte">Busca:</span> pressão profunda (abraço apertado, cobertor pesado) e balanço.</p>
+              </section>
+
+              <section class="cartao" aria-labelledby="t-interesses">
+                <header><h2 id="t-interesses">Preferências e interesses</h2></header>
+                <ul class="marcadores">
+                  <li>Dinossauros</li><li>Trens</li><li>Números e contagem</li><li>Música infantil em volume baixo</li><li>Massinha</li>
+                </ul>
+                <p class="suave" style="margin-top:1rem">A equipe usa esses temas para abrir as atividades e como pausa entre tarefas.</p>
+                <p><span class="forte">Evita:</span> tinta nas mãos, roupas com etiqueta, brinquedos com sirene.</p>
+              </section>
+
+              <section class="cartao" aria-labelledby="t-adaptacoes">
+                <header><h2 id="t-adaptacoes">Adaptações</h2></header>
+                <ul class="pilha-p" style="gap:.5rem">
+                  <li>Rotina visual no início de cada sessão, com 3 a 4 figuras.</li>
+                  <li>Timer visual 2 minutos antes de trocar de atividade.</li>
+                  <li>Fone abafador disponível na sala.</li>
+                  <li>Atendimento na Sala 2 (luz reduzida, sem janela para a rua).</li>
+                  <li>Cadeira com apoio para os pés nas atividades de mesa.</li>
+                </ul>
+              </section>
+            </div>
+
+            <section class="cartao" aria-labelledby="t-cadastro">
+              <header>
+                <h2 id="t-cadastro">Cadastro e histórico</h2>
+                <a class="botao botao--secundario botao--pequeno" href="#" data-fora>Editar perfil</a>
+              </header>
+              <div class="grade-2">
+                <dl class="definicao">
+                  <dt>Diagnóstico</dt><dd>TEA, informado pela responsável (laudo externo de 2023)</dd>
+                  <dt>Nível de suporte</dt><dd>2, conforme laudo externo</dd>
+                  <dt>Responsáveis</dt><dd>Mariana F. (mãe, representante legal) e Paulo F. (pai)</dd>
+                  <dt>Consentimento</dt><dd>Registrado em 12/01/2026 por Mariana F.</dd>
+                </dl>
+                <dl class="definicao">
+                  <dt>Desenvolvimento</dt><dd>Andou aos 15 meses. Primeiras palavras perto dos 3 anos. Desfralde diurno aos 4 anos.</dd>
+                  <dt>Atendimentos</dt><dd>Na clínica desde 08/2024. Antes, fonoaudiologia em outro serviço (2022 a 2024).</dd>
+                  <dt>Escola</dt><dd>1º ano do ensino fundamental, com mediadora.</dd>
+                </dl>
+              </div>
+              <p class="suave pequeno" style="margin-top:1rem">Última alteração em 05/03/2026 por Bruno Lima (TO). <a href="#" data-fora>Ver histórico de alterações</a></p>
+            </section>
+          </div>
+        </section>
+
+        <!-- ================= PLANO TERAPÊUTICO ================= -->
+        <section role="tabpanel" id="painel-plano" aria-labelledby="aba-plano" tabindex="0" hidden>
+          <div class="pilha">
+            <section class="cartao" aria-labelledby="t-plano">
+              <header>
+                <h2 id="t-plano">Plano terapêutico · versão 3</h2>
+                <div class="acoes">
+                  <a class="botao botao--secundario" href="#" data-fora>Versões anteriores</a>
+                  <a class="botao botao--primario" href="#" data-fora>Revisar plano</a>
+                </div>
+              </header>
+              <dl class="fatos">
+                <div><dt>Vigente desde</dt><dd>05/01/2026</dd></div>
+                <div><dt>Próxima revisão</dt><dd>05/04/2026 <span class="suave">(em 26 dias)</span></dd></div>
+                <div><dt>Revisado por</dt><dd>Ana Souza, Bruno Lima, Carla Mendes e Fábio Nunes, em 05/01/2026</dd></div>
+                <div><dt>Frequência prevista por semana</dt><dd>Fono 2x · TO 1x · Psicologia 1x · Análise do comportamento 2x</dd></div>
+              </dl>
+            </section>
+            <div id="plano-objetivos" class="pilha"></div>
+            <p class="suave pequeno">Os objetivos, metas e critérios são definidos pelos profissionais. O sistema não sugere diagnóstico nem tratamento.</p>
+          </div>
+        </section>
+
+        <!-- ================= EVOLUÇÃO ================= -->
+        <section role="tabpanel" id="painel-evolucao" aria-labelledby="aba-evolucao" tabindex="0" hidden>
+          <div class="pilha">
+            <div class="filtros" style="margin-bottom:0">
+              <div class="campo">
+                <label for="filtro-area">Área</label>
+                <select id="filtro-area">
+                  <option value="">Todas as áreas</option>
+                  <option>Comunicação</option>
+                  <option>Autonomia</option>
+                  <option>Regulação</option>
+                </select>
+              </div>
+              <p class="suave" style="margin:0 0 .6rem">Outubro de 2025 a março de 2026 · média mensal das medidas registradas nas sessões</p>
+            </div>
+
+            <div class="grade-2-1">
+              <section class="cartao" aria-labelledby="t-frequencia">
+                <header><h2 id="t-frequencia">Frequência</h2><p>89,7% de presença no período (105 de 117 sessões)</p></header>
+                <div id="g-frequencia"></div>
+              </section>
+              <section class="cartao" aria-labelledby="t-situacao">
+                <header><h2 id="t-situacao">Objetivos</h2></header>
+                <div class="contagem">
+                  <div><span class="valor" style="color:var(--ok)">2</span><br>alcançados</div>
+                  <div><span class="valor" style="color:var(--acento-forte)">5</span><br>em andamento</div>
+                </div>
+                <h3 style="margin-top:1.25rem">Alcançados</h3>
+                <ul class="lista">
+                  <li class="linha"><span>Nomear 20 figuras do cotidiano</span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>12/02</span></li>
+                  <li class="linha"><span>Esperar a vez em jogo com um colega</span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>20/02</span></li>
+                </ul>
+              </section>
+            </div>
+
+            <section aria-labelledby="t-por-objetivo" class="pilha">
+              <h2 id="t-por-objetivo" style="margin:0">Evolução por objetivo</h2>
+              <div id="evolucao-objetivos" class="pilha"></div>
+            </section>
+
+            <section class="cartao" aria-labelledby="t-comparar">
+              <header><h2 id="t-comparar">Comparar dois períodos</h2></header>
+              <div class="filtros">
+                <div class="campo">
+                  <label for="periodo-a">Período A</label>
+                  <select id="periodo-a"></select>
+                </div>
+                <div class="campo">
+                  <label for="periodo-b">Período B</label>
+                  <select id="periodo-b"></select>
+                </div>
+              </div>
+              <div class="tabela-rolagem">
+                <table>
+                  <caption class="so-leitor">Média das medidas por objetivo nos dois períodos</caption>
+                  <thead><tr><th scope="col">Objetivo</th><th scope="col">Medida</th><th scope="col" class="num" id="cab-a">Período A</th><th scope="col" class="num" id="cab-b">Período B</th><th scope="col" class="num">Variação</th></tr></thead>
+                  <tbody id="tabela-comparacao"></tbody>
+                </table>
+              </div>
+              <p class="suave pequeno" style="margin-top:.75rem">p.p. = pontos percentuais. Março de 2026 tem registros só até o dia 10.</p>
+            </section>
+          </div>
+        </section>
+
+        <!-- ================= SESSÕES ================= -->
+        <section role="tabpanel" id="painel-sessoes" aria-labelledby="aba-sessoes" tabindex="0" hidden>
+          <section class="cartao" aria-labelledby="t-sessoes">
+            <header>
+              <h2 id="t-sessoes">Histórico de atendimentos</h2>
+              <div class="campo" style="min-width:240px">
+                <label class="so-leitor" for="filtro-prof">Profissional</label>
+                <select id="filtro-prof">
+                  <option>Todos os profissionais</option>
+                  <option>Ana Souza (Fonoaudiologia)</option>
+                  <option>Bruno Lima (Terapia ocupacional)</option>
+                  <option>Carla Mendes (Psicologia)</option>
+                  <option>Fábio Nunes (Análise do comportamento)</option>
+                </select>
+              </div>
+            </header>
+            <div class="tabela-rolagem">
+              <table>
+                <thead><tr><th scope="col">Data</th><th scope="col">Profissional</th><th scope="col">Presença</th><th scope="col">Objetivos trabalhados</th><th scope="col">Observação</th></tr></thead>
+                <tbody>
+                  <tr><td class="numero">10/03 09:00</td><td>Ana Souza<br><span class="suave pequeno">Fonoaudiologia</span></td><td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Presente</span></td><td colspan="2"><span class="status status--neutro"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Registro pendente</span> <a href="registrar-sessao.html">Registrar agora</a></td></tr>
+                  <tr><td class="numero">09/03 14:00</td><td>Fábio Nunes<br><span class="suave pequeno">Análise do comportamento</span></td><td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Presente</span></td><td>Transições com aviso visual: 60%</td><td>Aceitou o timer em 3 de 5 trocas. Na troca para a mesa, pediu "pausa" com o cartão.</td></tr>
+                  <tr><td class="numero">06/03 10:00</td><td>Bruno Lima<br><span class="suave pequeno">Terapia ocupacional</span></td><td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Presente</span></td><td>Vestir camiseta: nível 2<br>Recortar em linha reta: nível 2</td><td>Vestiu a camiseta com dica verbal. Recorte com apoio na mão.</td></tr>
+                  <tr><td class="numero">05/03 09:00</td><td>Ana Souza<br><span class="suave pequeno">Fonoaudiologia</span></td><td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Presente</span></td><td>Pedir ajuda ou pausa: 60%<br>Frases de 3 palavras: 35%</td><td>Usou o cartão "pausa" sozinho duas vezes.</td></tr>
+                  <tr><td class="numero">04/03 15:00</td><td>Carla Mendes<br><span class="suave pequeno">Psicologia</span></td><td><span class="status status--falta"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-falta"></use></svg>Falta justificada</span></td><td colspan="2" class="suave">Febre, informado pela mãe às 08:10.</td></tr>
+                  <tr><td class="numero">03/03 09:00</td><td>Ana Souza<br><span class="suave pequeno">Fonoaudiologia</span></td><td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Presente</span></td><td>Pedir ajuda ou pausa: 55%<br>Frases de 3 palavras: 38%</td><td>Chegou agitado por causa do trânsito. Começamos pela massinha.</td></tr>
+                  <tr><td class="numero">02/03 14:00</td><td>Fábio Nunes<br><span class="suave pequeno">Análise do comportamento</span></td><td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Presente</span></td><td>Transições com aviso visual: 58%</td><td>Sem desorganização nas trocas com tema de trens.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ================= RELATÓRIOS ================= -->
+        <section role="tabpanel" id="painel-relatorios" aria-labelledby="aba-relatorios" tabindex="0" hidden>
+          <div class="pilha">
+            <section class="cartao" aria-labelledby="t-relatorios">
+              <header>
+                <div>
+                  <h2 id="t-relatorios">Relatórios de evolução</h2>
+                  <p>Em PDF, por período. Os responsáveis só veem os relatórios liberados.</p>
+                </div>
+                <button class="botao botao--primario" type="button" data-abrir="dlg-gerar">
+                  <svg class="i" aria-hidden="true" focusable="false"><use href="#i-documento"></use></svg>Gerar relatório</button>
+              </header>
+              <div class="tabela-rolagem">
+                <table class="tabela-relatorios">
+                  <thead><tr><th scope="col">Relatório</th><th scope="col">Período</th><th scope="col">Autoria</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="forte">Evolução em fonoaudiologia</span><br><span class="suave pequeno">Gerado em 09/03/2026</span></td>
+                      <td>dez/2025 a fev/2026</td>
+                      <td>Ana Souza</td>
+                      <td><span class="status status--neutro"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-cadeado"></use></svg>Só a equipe</span></td>
+                      <td><div class="acoes">
+                        <a class="botao botao--secundario botao--pequeno" href="#" data-fora><svg class="i" aria-hidden="true" focusable="false"><use href="#i-baixar"></use></svg>PDF</a>
+                        <button class="botao botao--secundario botao--pequeno" type="button" data-abrir="dlg-liberar"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-olho"></use></svg>Liberar aos responsáveis</button>
+                      </div></td>
+                    </tr>
+                    <tr>
+                      <td><span class="forte">Evolução em terapia ocupacional</span><br><span class="suave pequeno">Gerado em 03/03/2026</span></td>
+                      <td>dez/2025 a fev/2026</td>
+                      <td>Bruno Lima</td>
+                      <td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-olho"></use></svg>Liberado em 04/03</span></td>
+                      <td><div class="acoes"><a class="botao botao--secundario botao--pequeno" href="#" data-fora><svg class="i" aria-hidden="true" focusable="false"><use href="#i-baixar"></use></svg>PDF</a></div></td>
+                    </tr>
+                    <tr>
+                      <td><span class="forte">Evolução multidisciplinar</span><br><span class="suave pequeno">Gerado em 08/01/2026</span></td>
+                      <td>out a dez/2025</td>
+                      <td>Equipe do Lucas<br><span class="suave pequeno">4 profissionais</span></td>
+                      <td><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-olho"></use></svg>Liberado em 10/01</span></td>
+                      <td><div class="acoes"><a class="botao botao--secundario botao--pequeno" href="#" data-fora><svg class="i" aria-hidden="true" focusable="false"><use href="#i-baixar"></use></svg>PDF</a></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <div class="aviso aviso--neutro">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-escudo"></use></svg>
+              <p>Gerar um relatório não o libera para a família. A liberação é um passo separado, feito por quem assina o relatório, e fica registrada na trilha de auditoria.</p>
+            </div>
+          </div>
+
+          <dialog class="dialogo" id="dlg-gerar" aria-labelledby="t-dlg-gerar">
+            <form data-aviso="Relatório em preparação. Ele aparece na lista quando o PDF ficar pronto.">
+              <div class="corpo">
+                <h2 id="t-dlg-gerar">Gerar relatório de evolução</h2>
+                <div class="linha-campos">
+                  <div class="campo"><label for="rel-de">De</label><input id="rel-de" type="date" value="2026-01-01"></div>
+                  <div class="campo"><label for="rel-ate">Até</label><input id="rel-ate" type="date" value="2026-03-10"></div>
+                </div>
+                <fieldset>
+                  <legend>Conteúdo</legend>
+                  <div class="pilha-p">
+                    <label class="caixa"><input type="checkbox" checked> Objetivos, medidas e gráficos</label>
+                    <label class="caixa"><input type="checkbox" checked> Frequência</label>
+                    <label class="caixa"><input type="checkbox" checked> Comparação com o período anterior</label>
+                    <label class="caixa"><input type="checkbox"> Observações das sessões</label>
+                  </div>
+                </fieldset>
+                <div class="campo">
+                  <label for="rel-texto">Considerações da profissional</label>
+                  <textarea id="rel-texto">Lucas passou a pedir pausa com o cartão de forma espontânea em parte das sessões.</textarea>
+                </div>
+              </div>
+              <div class="rodape">
+                <button class="botao botao--secundario" type="button" data-fechar>Cancelar</button>
+                <button class="botao botao--primario" type="submit">Gerar PDF</button>
+              </div>
+            </form>
+          </dialog>
+
+          <dialog class="dialogo" id="dlg-liberar" aria-labelledby="t-dlg-liberar">
+            <form data-aviso="Relatório liberado. Mariana F. e Paulo F. já podem vê-lo no portal.">
+              <div class="corpo">
+                <h2 id="t-dlg-liberar">Liberar aos responsáveis?</h2>
+                <p>O relatório <span class="forte">Evolução em fonoaudiologia (dez/2025 a fev/2026)</span> ficará disponível no portal para:</p>
+                <ul><li>Mariana F. (mãe, representante legal)</li><li>Paulo F. (pai)</li></ul>
+                <p class="suave">A liberação fica registrada com seu nome, data e hora.</p>
+              </div>
+              <div class="rodape">
+                <button class="botao botao--secundario" type="button" data-fechar>Cancelar</button>
+                <button class="botao botao--primario" type="submit">Liberar aos responsáveis</button>
+              </div>
+            </form>
+          </dialog>
+        </section>
+
+        <!-- ================= FAMÍLIA ================= -->
+        <section role="tabpanel" id="painel-familia" aria-labelledby="aba-familia" tabindex="0" hidden>
+          <div class="grade-2">
+            <section class="cartao" aria-labelledby="t-observacoes">
+              <header><h2 id="t-observacoes">Observações dos responsáveis</h2><p>Registradas no portal</p></header>
+              <ul class="lista">
+                <li><p class="suave pequeno">09/03/2026 · Mariana F. (mãe)</p><p>No almoço de domingo o Lucas pediu "água, por favor" sozinho. Foi a primeira vez com três palavras.</p></li>
+                <li><p class="suave pequeno">02/03/2026 · Paulo F. (pai)</p><p>Ficou muito agitado na festa da escola por causa do som alto. Usamos o fone e ele conseguiu ficar mais 20 minutos.</p></li>
+                <li><p class="suave pequeno">22/02/2026 · Mariana F. (mãe)</p><p>Está dormindo melhor desde que passamos a usar a rotina com figuras antes de dormir.</p></li>
+              </ul>
+            </section>
+            <div class="pilha">
+              <section class="cartao" aria-labelledby="t-atividades">
+                <header>
+                  <h2 id="t-atividades">Atividades para casa</h2>
+                  <a class="botao botao--primario botao--pequeno" href="#" data-fora><svg class="i" aria-hidden="true" focusable="false"><use href="#i-mais"></use></svg>Nova atividade</a>
+                </header>
+                <ul class="lista">
+                  <li class="linha"><span><span class="forte">Escolher com cartões no lanche</span><br><span class="suave pequeno">Ana Souza · desde 05/03</span></span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-olho"></use></svg>Visível no portal</span></li>
+                  <li class="linha"><span><span class="forte">Vestir a camiseta em etapas</span><br><span class="suave pequeno">Bruno Lima · desde 26/02</span></span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-olho"></use></svg>Visível no portal</span></li>
+                  <li class="linha"><span><span class="forte">Aviso antes de trocar de atividade</span><br><span class="suave pequeno">Fábio Nunes · desde 15/02</span></span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-olho"></use></svg>Visível no portal</span></li>
+                </ul>
+              </section>
+              <section class="cartao" aria-labelledby="t-comunicados">
+                <header><h2 id="t-comunicados">Comunicados enviados</h2></header>
+                <ul class="lista">
+                  <li><span class="forte">Troca de sala em 17/03</span><br><span class="suave pequeno">Enviado em 09/03 pela clínica</span></li>
+                  <li><span class="forte">Reunião de pais em 20/03, às 18h</span><br><span class="suave pequeno">Enviado em 05/03 pela clínica</span></li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= EQUIPE ================= -->
+        <section role="tabpanel" id="painel-equipe" aria-labelledby="aba-equipe" tabindex="0" hidden>
+          <section class="cartao" aria-labelledby="t-equipe">
+            <header><h2 id="t-equipe">Equipe do Lucas</h2><p>Só quem está nesta lista acessa o conteúdo clínico do Lucas.</p></header>
+            <div class="tabela-rolagem">
+              <table>
+                <thead><tr><th scope="col">Profissional</th><th scope="col">Área</th><th scope="col">Registro</th><th scope="col">Frequência prevista</th><th scope="col">Na equipe desde</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="linha-inicio"><span class="avatar" aria-hidden="true">AS</span>Ana Souza</span></td><td>Fonoaudiologia</td><td>CRFa 2-00000</td><td>2x por semana</td><td>08/2024</td></tr>
+                  <tr><td><span class="linha-inicio"><span class="avatar" aria-hidden="true">BL</span>Bruno Lima</span></td><td>Terapia ocupacional</td><td>CREFITO-3 00000-TO</td><td>1x por semana</td><td>08/2024</td></tr>
+                  <tr><td><span class="linha-inicio"><span class="avatar" aria-hidden="true">CM</span>Carla Mendes</span></td><td>Psicologia</td><td>CRP 06/00000</td><td>1x por semana</td><td>02/2025</td></tr>
+                  <tr><td><span class="linha-inicio"><span class="avatar" aria-hidden="true">FN</span>Fábio Nunes</span></td><td>Análise do comportamento</td><td>CRP 06/00001</td><td>2x por semana</td><td>02/2025</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="suave pequeno" style="margin-top:1rem">Quem inclui ou remove profissionais da equipe é o gestor da clínica.</p>
+          </section>
+        </section>
+      </div>
+    </main>
+  </div>
+  <div id="barra-inferior" class="barra-inferior"></div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      const MESES = ['Out/25', 'Nov/25', 'Dez/25', 'Jan/26', 'Fev/26', 'Mar/26'];
+      const OBJETIVOS = [
+        { area: 'Comunicação', prof: 'Ana Souza · Fonoaudiologia', titulo: 'Pedir ajuda ou pausa com cartão ou fala', tipo: '%', medida: 'Percentual de oportunidades com pedido', criterio: 80, criterioTexto: '80% em 3 sessões seguidas',
+          metas: ['60% com até 1 dica (abr/2026)', '80% sem dica (ago/2026)', 'Pede espontaneamente em casa e na escola (dez/2026)'],
+          estrategias: 'Cartões "ajuda" e "pausa" sempre à vista; modelagem; esperar 5 segundos antes da dica.',
+          valores: [20, 28, 35, 44, 52, 58] },
+        { area: 'Comunicação', prof: 'Ana Souza · Fonoaudiologia', titulo: 'Usar frases de 3 palavras para pedir', tipo: '%', medida: 'Percentual de pedidos com 3 palavras', criterio: 70, criterioTexto: '70% em 3 sessões seguidas',
+          metas: ['30% com modelo (abr/2026)', '50% sem modelo (ago/2026)', 'Usa frases de 3 palavras na rotina (dez/2026)'],
+          estrategias: 'Expansão da fala da criança; figuras em sequência de 3; temas de interesse (trens, dinossauros).',
+          valores: [10, 15, 18, 25, 30, 36] },
+        { area: 'Autonomia', prof: 'Bruno Lima · Terapia ocupacional', titulo: 'Vestir camiseta com apoio mínimo', tipo: 'escala', medida: 'Escala de 0 (ajuda total) a 4 (independente)', criterio: 3, criterioTexto: 'nível 3 em 4 sessões seguidas',
+          metas: ['Nível 2 (abr/2026)', 'Nível 3 (jul/2026)', 'Veste-se sozinho em casa (dez/2026)'],
+          estrategias: 'Encadeamento de trás para frente; camiseta sem etiqueta; sequência visual com 4 passos.',
+          valores: [1, 1, 1.5, 2, 2, 2.5] },
+        { area: 'Autonomia', prof: 'Bruno Lima · Terapia ocupacional', titulo: 'Recortar em linha reta com tesoura adaptada', tipo: 'escala', medida: 'Escala de 0 (ajuda total) a 4 (independente)', criterio: 3, criterioTexto: 'nível 3 em 4 sessões seguidas',
+          metas: ['Nível 2 (abr/2026)', 'Nível 3 (ago/2026)', 'Recorta formas simples (dez/2026)'],
+          estrategias: 'Tesoura com mola; linha grossa em papel firme; tema de dinossauros.',
+          valores: [0.5, 1, 1, 1.5, 2, 2] },
+        { area: 'Regulação', prof: 'Fábio Nunes · Análise do comportamento', titulo: 'Fazer transições entre atividades com aviso visual', tipo: '%', medida: 'Percentual de transições sem desorganização', criterio: 80, criterioTexto: '80% em 3 sessões seguidas',
+          metas: ['60% com timer visual (abr/2026)', '80% com timer visual (jul/2026)', 'Transições na escola com o mesmo apoio (dez/2026)'],
+          estrategias: 'Timer visual 2 minutos antes; quadro "agora / depois"; reforço com tema de interesse.',
+          valores: [30, 34, 41, 47, 55, 61] }
+      ];
+      const ALCANCADOS = [
+        { area: 'Comunicação', titulo: 'Nomear 20 figuras do cotidiano', data: '12/02/2026', prof: 'Ana Souza' },
+        { area: 'Regulação', titulo: 'Esperar a vez em jogo com um colega', data: '20/02/2026', prof: 'Carla Mendes' }
+      ];
+      const AREAS = ['Comunicação', 'Autonomia', 'Regulação'];
+      const fmt = NC.fmt;
+      const unidade = o => o.tipo === '%' ? '%' : '';
+      const valorTexto = (o, v) => o.tipo === '%' ? fmt(v) + '%' : 'nível ' + fmt(v);
+      const icone = NC.icone;
+
+      // Plano terapêutico
+      const plano = document.getElementById('plano-objetivos');
+      AREAS.forEach(area => {
+        const ativos = OBJETIVOS.filter(o => o.area === area);
+        const feitos = ALCANCADOS.filter(o => o.area === area);
+        let html = '<section class="pilha-p" aria-labelledby="pl-' + area + '"><h2 id="pl-' + area + '" style="margin:0">' + area + '</h2>';
+        ativos.forEach(o => {
+          html += '<article class="objetivo"><header><div><h3>' + o.titulo + '</h3><span class="suave pequeno">' + o.prof + '</span></div>' +
+            '<span class="status status--acento">' + icone('alvo') + 'Em andamento</span></header>' +
+            '<div class="metas"><div><strong>Curto prazo</strong>' + o.metas[0] + '</div><div><strong>Médio prazo</strong>' + o.metas[1] + '</div><div><strong>Longo prazo</strong>' + o.metas[2] + '</div></div>' +
+            '<div class="meta-info"><span><b>Medida:</b> ' + o.medida + '</span><span><b>Critério de alcance:</b> ' + o.criterioTexto + '</span></div>' +
+            '<p class="pequeno"><span class="forte">Estratégias:</span> ' + o.estrategias + '</p></article>';
+        });
+        feitos.forEach(o => {
+          html += '<article class="objetivo" style="background:var(--superficie-2)"><header><div><h3>' + o.titulo + '</h3><span class="suave pequeno">' + o.prof + '</span></div>' +
+            '<span class="status status--ok">' + icone('check') + 'Alcançado em ' + o.data + '</span></header></article>';
+        });
+        plano.insertAdjacentHTML('beforeend', html + '</section>');
+      });
+
+      // Evolução por objetivo (agrupada por área = habilidade)
+      const evo = document.getElementById('evolucao-objetivos');
+      AREAS.forEach(area => {
+        const ativos = OBJETIVOS.filter(o => o.area === area);
+        const bloco = document.createElement('section');
+        bloco.className = 'pilha-p';
+        bloco.dataset.area = area;
+        bloco.innerHTML = '<h3 style="margin:0;font-size:1.125rem">' + area + '</h3><div class="grade-2"></div>';
+        const grade = bloco.querySelector('.grade-2');
+        ativos.forEach((o, i) => {
+          const cartao = document.createElement('article');
+          cartao.className = 'cartao';
+          const ultimo = o.valores[o.valores.length - 1];
+          cartao.innerHTML = '<header><div><h4 style="margin:0;font-size:1.0625rem">' + o.titulo + '</h4><p>' + o.prof + '</p></div>' +
+            '<span class="status status--acento">' + icone('alvo') + 'Em andamento</span></header>' +
+            '<p class="pequeno suave">' + o.medida + ' · última média: <span class="forte" style="color:var(--texto)">' + valorTexto(o, ultimo) + '</span></p><div></div>';
+          grade.appendChild(cartao);
+          const max = o.tipo === '%' ? 100 : 4;
+          NC.grafico(cartao.lastElementChild, {
+            tipo: 'linha', altura: 200, unidade: unidade(o), min: 0, max: max,
+            ticks: o.tipo === '%' ? [0, 25, 50, 75, 100] : [0, 1, 2, 3, 4],
+            rotulos: MESES, rotuloEixo: 'Mês',
+            meta: { valor: o.criterio, rotulo: 'Critério de alcance: ' + valorTexto(o, o.criterio) },
+            descricao: o.titulo + '. ' + o.medida + '. Médias mensais de outubro de 2025 a março de 2026: ' + o.valores.map(v => valorTexto(o, v)).join(', ') + '. Critério de alcance: ' + valorTexto(o, o.criterio) + '.',
+            series: [{ nome: 'Média do mês', cor: '#2b6776', valores: o.valores }]
+          });
+        });
+        evo.appendChild(bloco);
+      });
+      document.getElementById('filtro-area').addEventListener('change', e => {
+        evo.querySelectorAll('[data-area]').forEach(b => { b.hidden = !!e.target.value && b.dataset.area !== e.target.value; });
+        NC.renderizarGraficos(true);
+      });
+
+      // Frequência
+      const previstas = [24, 24, 18, 22, 22, 7];
+      const realizadas = [22, 21, 15, 21, 20, 6];
+      NC.grafico(document.getElementById('g-frequencia'), {
+        tipo: 'barras', altura: 230, min: 0, max: 30, ticks: [0, 10, 20, 30], rotulos: MESES, rotuloEixo: 'Mês',
+        descricao: 'Sessões previstas e realizadas por mês, de outubro de 2025 a março de 2026. ' + MESES.map((m, i) => m + ': ' + realizadas[i] + ' de ' + previstas[i]).join('; ') + '.',
+        series: [
+          { nome: 'Previstas', cor: '#b9c6cc', contorno: '#6f7f88', valores: previstas },
+          { nome: 'Realizadas', cor: '#2b6776', valores: realizadas }
+        ]
+      });
+
+      // Comparação entre dois períodos
+      const PERIODOS = [
+        { id: 'out-dez', nome: 'Out a Dez/2025', de: 0, ate: 2 },
+        { id: 'jan-mar', nome: 'Jan a Mar/2026', de: 3, ate: 5 },
+        { id: 'out-nov', nome: 'Out a Nov/2025', de: 0, ate: 1 },
+        { id: 'dez-jan', nome: 'Dez/2025 a Jan/2026', de: 2, ate: 3 },
+        { id: 'fev-mar', nome: 'Fev a Mar/2026', de: 4, ate: 5 }
+      ];
+      const selA = document.getElementById('periodo-a');
+      const selB = document.getElementById('periodo-b');
+      PERIODOS.forEach(p => { selA.add(new Option(p.nome, p.id)); selB.add(new Option(p.nome, p.id)); });
+      selA.value = 'out-dez'; selB.value = 'jan-mar';
+      const media = (arr, p) => { const fatia = arr.slice(p.de, p.ate + 1); return fatia.reduce((a, b) => a + b, 0) / fatia.length; };
+      const soma = (arr, p) => arr.slice(p.de, p.ate + 1).reduce((a, b) => a + b, 0);
+      function comparar() {
+        const a = PERIODOS.find(p => p.id === selA.value);
+        const b = PERIODOS.find(p => p.id === selB.value);
+        document.getElementById('cab-a').textContent = a.nome;
+        document.getElementById('cab-b').textContent = b.nome;
+        const linha = (titulo, medida, va, vb, ehPct, casas) => {
+          const d = Math.round((vb - va) * 10) / 10;
+          const sufixo = ehPct ? ' p.p.' : (Math.abs(d) === 1 ? ' nível' : ' níveis');
+          const classe = d > 0 ? 'delta-pos' : (d < 0 ? 'delta-neg' : '');
+          const texto = (d > 0 ? '+' : (d < 0 ? '−' : '')) + fmt(Math.abs(d)) + sufixo;
+          return '<tr><td>' + titulo + '</td><td class="suave">' + medida + '</td><td class="num">' + fmt(va) + (ehPct ? '%' : '') + '</td><td class="num">' + fmt(vb) + (ehPct ? '%' : '') + '</td><td class="num"><span class="' + classe + '">' + texto + '</span></td></tr>';
+        };
+        let html = OBJETIVOS.map(o => linha(o.titulo, o.tipo === '%' ? 'percentual' : 'escala 0 a 4', media(o.valores, a), media(o.valores, b), o.tipo === '%')).join('');
+        html += linha('<span class="forte">Frequência</span>', 'presença', soma(realizadas, a) / soma(previstas, a) * 100, soma(realizadas, b) / soma(previstas, b) * 100, true);
+        document.getElementById('tabela-comparacao').innerHTML = html;
+      }
+      selA.addEventListener('change', comparar);
+      selB.addEventListener('change', comparar);
+      comparar();
+
+      // Filtro do histórico de atendimentos por profissional
+      document.getElementById('filtro-prof').addEventListener('change', e => {
+        const nome = e.target.selectedIndex === 0 ? '' : e.target.value.split(' (')[0];
+        document.querySelectorAll('#painel-sessoes tbody tr').forEach(tr => {
+          tr.hidden = !!nome && !tr.cells[1].textContent.startsWith(nome);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

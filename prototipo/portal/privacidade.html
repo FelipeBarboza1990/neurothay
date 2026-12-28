@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b6776">
+  <title>Privacidade e dados · Portal dos responsáveis · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="../assets/estilo.css">
+</head>
+<body class="portal" data-ativo="mais">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header class="portal-topo">
+    <a class="marca" href="../index.html">Neuro<span>Care</span></a>
+    <span class="crianca-chip"><span class="avatar" aria-hidden="true">LF</span>Lucas F.</span>
+  </header>
+  <main id="conteudo" class="portal-conteudo" tabindex="-1">
+    <nav class="trilha" aria-label="Você está em" style="margin:0"><ol><li><a href="mais.html">Mais</a></li><li aria-current="page">Privacidade e dados</li></ol></nav>
+    <div class="cabecalho-pagina">
+      <h1>Privacidade e dados</h1>
+      <p>Como os dados do Lucas são usados, conforme a LGPD.</p>
+    </div>
+    <section class="cartao pilha-p" aria-labelledby="t-consent">
+      <h2 id="t-consent" style="margin:0">Consentimentos</h2>
+      <ul class="lista">
+        <li class="pilha-p" style="gap:.35rem"><span class="forte">Uso dos dados de saúde do Lucas para o atendimento na clínica</span>
+          <span class="linha"><span class="suave pequeno">Dado por Mariana F. em 12/01/2026</span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Ativo</span></span></li>
+      </ul>
+    </section>
+    <section class="cartao pilha-p" aria-labelledby="t-acesso">
+      <h2 id="t-acesso" style="margin:0">Quem acessa o portal</h2>
+      <ul class="lista">
+        <li><span class="forte">Mariana F.</span><br><span class="suave pequeno">Mãe · representante legal</span></li>
+        <li><span class="forte">Paulo F.</span><br><span class="suave pequeno">Pai</span></li>
+      </ul>
+    </section>
+    <section class="cartao pilha-p" aria-labelledby="t-seguranca">
+      <h2 id="t-seguranca" style="margin:0">Segurança da conta</h2>
+      <div class="linha"><span>Verificação em duas etapas<br><span class="suave pequeno">Opcional para responsáveis</span></span><span class="status status--neutro"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg>Desativada</span></div>
+      <a class="botao botao--secundario" href="#" data-fora style="width:fit-content"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-escudo"></use></svg>Ativar</a>
+    </section>
+    <section class="cartao pilha-p" aria-labelledby="t-exportar">
+      <h2 id="t-exportar" style="margin:0">Cópia dos dados</h2>
+      <p>Você pode pedir uma cópia de todos os dados do Lucas guardados pela clínica. Avisamos por e-mail quando o arquivo estiver pronto.</p>
+      <button class="botao botao--primario botao--bloco" type="button" data-pedido><svg class="i" aria-hidden="true" focusable="false"><use href="#i-baixar"></use></svg>Pedir cópia dos dados</button>
+    </section>
+  </main>
+  <div id="portal-barra" class="portal-barra"></div>
+  <script src="../assets/app.js"></script>
+  <script>
+    document.querySelector('[data-pedido]').addEventListener('click', () => NC.avisar('Pedido registrado. Você recebe um e-mail quando a cópia estiver pronta.'));
+  </script>
+</body>
+</html>

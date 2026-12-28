@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agenda · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body data-perfil="gestor" data-ativo="agenda">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header id="topo-movel" class="topo-movel"></header>
+  <div class="app">
+    <aside id="lateral" class="lateral" aria-label="Navegação"></aside>
+    <main id="conteudo" class="principal" tabindex="-1">
+      <div class="conteudo">
+        <div class="cabecalho-pagina">
+          <div>
+            <h1 id="titulo-agenda">Agenda da clínica</h1>
+            <p>Semana de 9 a 13 de março de 2026</p>
+          </div>
+          <div class="acoes">
+            <a class="botao botao--secundario botao--pequeno" href="#" data-fora>Semana anterior</a>
+            <a class="botao botao--secundario botao--pequeno" href="#" data-fora>Próxima semana</a>
+            <button class="botao botao--primario" type="button" data-abrir="dlg-novo" id="botao-novo">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-mais"></use></svg>Novo agendamento</button>
+          </div>
+        </div>
+
+        <div class="filtros" id="filtros">
+          <div class="campo" id="campo-visao">
+            <span class="rotulo-campo" id="rotulo-visao">Ver por</span>
+            <div class="segmentado" role="group" aria-labelledby="rotulo-visao">
+              <button type="button" aria-pressed="true" data-visao="profissional">Profissional</button>
+              <button type="button" aria-pressed="false" data-visao="sala">Sala</button>
+            </div>
+          </div>
+          <div class="campo">
+            <label for="filtro" id="rotulo-filtro">Profissional</label>
+            <select id="filtro"></select>
+          </div>
+          <ul class="legenda" style="margin:0 0 .7rem auto" aria-label="Legenda">
+            <li><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Realizado</span></li>
+            <li><span class="status status--falta"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-falta"></use></svg>Falta</span></li>
+            <li><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendado</span></li>
+          </ul>
+        </div>
+
+        <p class="so-leitor" id="resumo-agenda" aria-live="polite"></p>
+        <div class="agenda-rolagem">
+          <div class="agenda" id="agenda"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div id="barra-inferior" class="barra-inferior"></div>
+
+  <dialog class="dialogo" id="dlg-sessao" aria-labelledby="t-dlg-sessao">
+    <form data-aviso="Falta registrada. Ela entra no indicador de faltas da semana.">
+      <div class="corpo">
+        <h2 id="t-dlg-sessao">Sessão</h2>
+        <dl class="definicao" id="dlg-dados" style="grid-template-columns:8rem 1fr"></dl>
+        <fieldset id="dlg-falta">
+          <legend>Registrar falta</legend>
+          <div class="opcoes">
+            <label class="opcao"><input type="radio" name="tipo-falta" checked><span>Justificada</span></label>
+            <label class="opcao"><input type="radio" name="tipo-falta"><span>Sem justificativa</span></label>
+          </div>
+          <div class="campo" style="margin-top:1rem">
+            <label for="dlg-justificativa">Justificativa</label>
+            <input id="dlg-justificativa" type="text" placeholder="Ex.: a mãe avisou por telefone que ele está com febre">
+          </div>
+        </fieldset>
+      </div>
+      <div class="rodape">
+        <button class="botao botao--secundario" type="button" data-fechar id="dlg-fechar">Fechar</button>
+        <button class="botao botao--primario" type="submit" id="dlg-registrar">Registrar falta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialogo" id="dlg-novo" aria-labelledby="t-dlg-novo">
+    <form data-aviso="Sessões agendadas. A família vê o novo horário no portal.">
+      <div class="corpo">
+        <h2 id="t-dlg-novo">Novo agendamento</h2>
+        <div class="campo">
+          <label for="n-crianca">Criança</label>
+          <select id="n-crianca"><option>Lucas F.</option><option>Helena M.</option><option>Sofia A.</option></select>
+        </div>
+        <div class="linha-campos">
+          <div class="campo"><label for="n-prof">Profissional</label><select id="n-prof"><option>Ana Souza</option><option>Bruno Lima</option></select></div>
+          <div class="campo"><label for="n-sala">Sala</label><select id="n-sala"><option>Sala 2</option><option>Sala 3</option></select></div>
+        </div>
+        <div class="linha-campos">
+          <div class="campo"><label for="n-data">Data</label><input id="n-data" type="date" value="2026-03-16"></div>
+          <div class="campo"><label for="n-hora">Horário</label><input id="n-hora" type="time" value="09:00"></div>
+        </div>
+        <fieldset>
+          <legend>Repetição</legend>
+          <div class="opcoes">
+            <label class="opcao"><input type="radio" name="repeticao"><span>Sessão avulsa</span></label>
+            <label class="opcao"><input type="radio" name="repeticao" checked><span>Toda semana</span></label>
+          </div>
+        </fieldset>
+        <div class="campo"><label for="n-ate">Repetir até</label><input id="n-ate" type="date" value="2026-06-30"></div>
+        <div class="aviso aviso--neutro">
+          <svg class="i" aria-hidden="true" focusable="false"><use href="#i-info"></use></svg>
+          <p>Horário livre para Ana Souza e para a Sala 2 em todas as semanas até 30/06.</p>
+        </div>
+      </div>
+      <div class="rodape">
+        <button class="botao botao--secundario" type="button" data-fechar>Cancelar</button>
+        <button class="botao botao--primario" type="submit">Agendar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      const perfil = new URLSearchParams(location.search).get('perfil') || 'gestor';
+      const DIAS = [['Segunda', '09/03'], ['Terça', '10/03'], ['Quarta', '11/03'], ['Quinta', '12/03'], ['Sexta', '13/03']];
+      const HOJE = 1, AGORA = 10 + 50 / 60;
+      const INICIO = 8, FIM = 18, ALTURA = 84;
+      const PROFS = [
+        { nome: 'Ana Souza', area: 'Fonoaudiologia', sala: 'Sala 2' },
+        { nome: 'Bruno Lima', area: 'Terapia ocupacional', sala: 'Sala 3' },
+        { nome: 'Carla Mendes', area: 'Psicologia', sala: 'Sala 1' },
+        { nome: 'Fábio Nunes', area: 'Análise do comportamento', sala: 'Sala 4' },
+        { nome: 'Elisa Rocha', area: 'Psicopedagogia', sala: 'Sala 5' },
+        { nome: 'Diego Alves', area: 'Fisioterapia', sala: 'Ginásio' }
+      ];
+      const SALAS = ['Sala 1', 'Sala 2', 'Sala 3', 'Sala 4', 'Sala 5', 'Ginásio'];
+      const CRIANCAS = ['Helena M.', 'Davi R.', 'Sofia A.', 'Miguel T.', 'Alice B.', 'Theo C.', 'Gabriel S.', 'Valentina C.', 'Arthur M.', 'Bento A.', 'Laura V.', 'Manuela P.', 'Rafael G.', 'Beatriz L.', 'Heitor N.', 'Cecília D.', 'Joaquim B.', 'Isabela R.', 'Pedro H.', 'Lívia S.'];
+      const HORAS = [8, 9, 10, 11, 14, 15, 16, 17];
+
+      // Agenda da Ana (igual à tela "Meu dia") e sessões fixas do Lucas F.
+      const FIXAS = {
+        'Ana Souza': [
+          ['Helena M.', 'Gabriel S.', 'Valentina C.', 'Sofia A.', 'Arthur M.', 'Alice B.', 'Theo C.', null],
+          ['Helena M.', 'Lucas F.', 'Davi R.', 'Sofia A.', 'Miguel T.', 'Alice B.', 'Theo C.', null],
+          ['Gabriel S.', 'Valentina C.', 'Arthur M.', null, 'Helena M.', 'Bento A.', 'Laura V.', null],
+          ['Helena M.', 'Lucas F.', 'Gabriel S.', 'Sofia A.', 'Theo C.', null, 'Alice B.', null],
+          ['Valentina C.', 'Arthur M.', 'Bento A.', 'Laura V.', 'Davi R.', null, null, null]
+        ]
+      };
+      const FALTAS_FIXAS = { 'Ana Souza|0|14': 'Arthur M.', 'Ana Souza|1|10': 'Davi R.' };
+      const LUCAS = { 'Bruno Lima|4|10': 1, 'Carla Mendes|2|15': 1, 'Fábio Nunes|0|14': 1, 'Fábio Nunes|3|14': 1 };
+
+      let semente = 7;
+      const aleatorio = () => { semente = (semente * 16807) % 2147483647; return (semente - 1) / 2147483646; };
+
+      const SESSOES = [];
+      PROFS.forEach(p => {
+        DIAS.forEach((_, d) => {
+          HORAS.forEach((h, k) => {
+            let crianca = null;
+            if (FIXAS[p.nome]) crianca = FIXAS[p.nome][d][k];
+            else if (LUCAS[p.nome + '|' + d + '|' + h]) crianca = 'Lucas F.';
+            else if (aleatorio() < 0.72) crianca = CRIANCAS[Math.floor(aleatorio() * CRIANCAS.length)];
+            if (!crianca) return;
+            const passou = d < HOJE || (d === HOJE && h + 50 / 60 <= AGORA);
+            let status = 'agendado';
+            if (passou) status = (FALTAS_FIXAS[p.nome + '|' + d + '|' + h] || (!FIXAS[p.nome] && aleatorio() < 0.09)) ? 'falta' : 'realizado';
+            SESSOES.push({ prof: p.nome, area: p.area, sala: p.sala, dia: d, hora: h, crianca, status });
+          });
+        });
+      });
+
+      const ROTULO = { realizado: 'Realizado', falta: 'Falta', agendado: 'Agendado' };
+      const ICONE = { realizado: 'check', falta: 'falta', agendado: 'relogio' };
+      const hh = h => String(h).padStart(2, '0') + ':00';
+
+      let visao = 'profissional';
+      const filtro = document.getElementById('filtro');
+      function preencherFiltro() {
+        filtro.innerHTML = '';
+        if (visao === 'profissional') PROFS.forEach(p => filtro.add(new Option(p.nome + ' (' + p.area + ')', p.nome)));
+        else SALAS.forEach(s => filtro.add(new Option(s, s)));
+        document.getElementById('rotulo-filtro').textContent = visao === 'profissional' ? 'Profissional' : 'Sala';
+      }
+
+      function desenhar() {
+        const valor = filtro.value;
+        const lista = SESSOES.filter(s => visao === 'profissional' ? s.prof === valor : s.sala === valor);
+        const altura = (FIM - INICIO) * ALTURA;
+        let html = '<div class="canto"></div>' + DIAS.map((d, i) =>
+          '<div class="dia-cab' + (i === HOJE ? ' hoje' : '') + '">' + d[0] + (i === HOJE ? ' (hoje)' : '') + '<small>' + d[1] + '</small></div>').join('');
+        html += '<div class="horas" style="height:' + altura + 'px">';
+        for (let h = INICIO + 1; h < FIM; h++) html += '<span style="top:' + (h - INICIO) * ALTURA + 'px">' + hh(h) + '</span>';
+        html += '</div>';
+        DIAS.forEach((_, d) => {
+          html += '<div class="coluna' + (d === HOJE ? ' hoje' : '') + '" style="height:' + altura + 'px;background-size:100% ' + ALTURA + 'px">';
+          lista.filter(s => s.dia === d).forEach(s => {
+            const segundo = visao === 'profissional' ? s.sala : s.prof;
+            html += '<button type="button" class="evento evento--' + s.status + '" style="top:' + ((s.hora - INICIO) * ALTURA + 3) + 'px;height:' + (ALTURA * 50 / 60 - 2) + 'px"' +
+              ' data-i="' + SESSOES.indexOf(s) + '" aria-label="' + DIAS[d][0] + ', ' + hh(s.hora) + ', ' + s.crianca + ', ' + segundo + ', ' + ROTULO[s.status] + '">' +
+              '<b>' + s.crianca + '</b><span>' + hh(s.hora) + ' · ' + segundo + '</span>' +
+              '<span class="st">' + NC.icone(ICONE[s.status]) + ROTULO[s.status] + '</span></button>';
+          });
+          if (d === HOJE) html += '<div class="agora-linha" style="top:' + (AGORA - INICIO) * ALTURA + 'px" aria-hidden="true"></div>';
+          html += '</div>';
+        });
+        document.getElementById('agenda').innerHTML = html;
+        const n = { realizado: 0, falta: 0, agendado: 0 };
+        lista.forEach(s => n[s.status]++);
+        document.getElementById('resumo-agenda').textContent = valor + ': ' + lista.length + ' sessões na semana, ' + n.realizado + ' realizadas, ' + n.falta + ' faltas e ' + n.agendado + ' agendadas.';
+      }
+
+      document.querySelectorAll('[data-visao]').forEach(b => b.addEventListener('click', () => {
+        visao = b.dataset.visao;
+        document.querySelectorAll('[data-visao]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        preencherFiltro();
+        desenhar();
+      }));
+      filtro.addEventListener('change', desenhar);
+
+      const dlg = document.getElementById('dlg-sessao');
+      document.getElementById('agenda').addEventListener('click', e => {
+        const ev = e.target.closest('.evento');
+        if (!ev) return;
+        const s = SESSOES[+ev.dataset.i];
+        document.getElementById('t-dlg-sessao').textContent = s.crianca + ' · ' + DIAS[s.dia][0] + ', ' + DIAS[s.dia][1] + ', ' + hh(s.hora);
+        document.getElementById('dlg-dados').innerHTML = '<dt>Profissional</dt><dd>' + s.prof + ' (' + s.area + ')</dd><dt>Sala</dt><dd>' + s.sala + '</dd><dt>Situação</dt><dd><span class="status status--' + (s.status === 'realizado' ? 'ok' : s.status) + '">' + NC.icone(ICONE[s.status]) + ROTULO[s.status] + '</span></dd>';
+        const podeFalta = s.status === 'agendado' && perfil !== 'profissional';
+        document.getElementById('dlg-falta').hidden = !podeFalta;
+        document.getElementById('dlg-registrar').hidden = !podeFalta;
+        dlg.showModal();
+      });
+
+      if (perfil === 'profissional') {
+        document.getElementById('titulo-agenda').textContent = 'Minha agenda';
+        document.getElementById('campo-visao').hidden = true;
+        document.getElementById('botao-novo').hidden = true;
+        filtro.closest('.campo').hidden = true;
+      }
+      preencherFiltro();
+      filtro.value = 'Ana Souza';
+      desenhar();
+      if (location.hash === '#novo-agendamento' && perfil !== 'profissional') document.getElementById('dlg-novo').showModal();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b6776">
+  <title>Início · Portal dos responsáveis · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="../assets/estilo.css">
+</head>
+<body class="portal" data-ativo="inicio">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header class="portal-topo">
+    <a class="marca" href="../index.html">Neuro<span>Care</span></a>
+    <span class="crianca-chip"><span class="avatar" aria-hidden="true">LF</span>Lucas F.</span>
+  </header>
+  <main id="conteudo" class="portal-conteudo" tabindex="-1">
+    <div class="cabecalho-pagina">
+      <h1>Olá, Mariana</h1>
+      <p>Acompanhamento do Lucas F. na Clínica Exemplo</p>
+    </div>
+
+    <section class="cartao destaque" aria-labelledby="t-proxima">
+      <h2 id="t-proxima" class="pequeno" style="font-size:.9375rem;font-weight:600">Próxima sessão</h2>
+      <p class="grande">Amanhã às 15:00</p>
+      <p>Quarta, 11/03 · Psicologia com Carla Mendes · Sala 1</p>
+      <a class="botao botao--secundario" href="agenda.html" style="margin-top:.75rem"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-agenda"></use></svg>Ver agenda da semana</a>
+    </section>
+
+    <a class="botao botao--primario botao--bloco" href="observacoes.html"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-registrar"></use></svg>Registrar uma observação</a>
+
+    <section aria-labelledby="t-novidades" class="pilha-p">
+      <h2 id="t-novidades" style="margin:0">Novidades</h2>
+      <ul class="atalhos">
+        <li><a href="evolucao.html#relatorios"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-documento"></use></svg><span>Relatório liberado<small>Evolução em terapia ocupacional · 04/03</small></span><svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+        <li><a href="atividades.html"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-tarefas"></use></svg><span>Nova atividade para casa<small>Escolher com cartões no lanche · 05/03</small></span><svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+        <li><a href="comunicados.html"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-mensagem"></use></svg><span>Comunicado da clínica<small>Troca de sala em 17/03 · 09/03</small></span><svg class="i seta" aria-hidden="true" focusable="false"><use href="#i-seta"></use></svg></a></li>
+      </ul>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-semana">
+      <h2 id="t-semana">Nesta semana</h2>
+      <p>2 sessões realizadas e 4 agendadas.</p>
+      <div class="progresso" aria-hidden="true"><span style="width:33%"></span></div>
+    </section>
+  </main>
+  <div id="portal-barra" class="portal-barra"></div>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

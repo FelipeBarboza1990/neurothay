@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b6776">
+  <title>Agenda · Portal dos responsáveis · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="../assets/estilo.css">
+</head>
+<body class="portal" data-ativo="agenda">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header class="portal-topo">
+    <a class="marca" href="../index.html">Neuro<span>Care</span></a>
+    <span class="crianca-chip"><span class="avatar" aria-hidden="true">LF</span>Lucas F.</span>
+  </header>
+  <main id="conteudo" class="portal-conteudo" tabindex="-1">
+    <div class="cabecalho-pagina">
+      <h1>Agenda do Lucas</h1>
+      <p>Horários marcados pela clínica</p>
+    </div>
+    <section class="cartao" aria-labelledby="t-esta">
+      <h2 id="t-esta">Esta semana · 9 a 13/03</h2>
+      <ul class="lista">
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Segunda, 09/03 · 14:00</span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Realizada</span></div>
+          <span>Análise do comportamento com Fábio Nunes</span>
+          <span class="suave pequeno">Sala 4</span>
+        </li>
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Terça, 10/03 · 09:00</span><span class="status status--ok"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>Realizada</span></div>
+          <span>Fonoaudiologia com Ana Souza</span>
+          <span class="suave pequeno">Sala 2</span>
+        </li>
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Quarta, 11/03 · 15:00</span><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span></div>
+          <span>Psicologia com Carla Mendes</span>
+          <span class="suave pequeno">Sala 1</span>
+        </li>
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Quinta, 12/03 · 09:00</span><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span></div>
+          <span>Fonoaudiologia com Ana Souza</span>
+          <span class="suave pequeno">Sala 2</span>
+        </li>
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Quinta, 12/03 · 14:00</span><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span></div>
+          <span>Análise do comportamento com Fábio Nunes</span>
+          <span class="suave pequeno">Sala 4</span>
+        </li>
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Sexta, 13/03 · 10:00</span><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span></div>
+          <span>Terapia ocupacional com Bruno Lima</span>
+          <span class="suave pequeno">Sala 3</span>
+        </li>
+      </ul>
+    </section>
+    <section class="cartao" aria-labelledby="t-proxima-semana">
+      <h2 id="t-proxima-semana">Próxima semana · 16 a 20/03</h2>
+      <ul class="lista">
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Segunda, 16/03 · 14:00</span><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span></div>
+          <span>Análise do comportamento com Fábio Nunes</span>
+          <span class="suave pequeno">Sala 4</span>
+        </li>
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Terça, 17/03 · 09:00</span><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span></div>
+          <span>Fonoaudiologia com Ana Souza</span>
+          <span class="suave pequeno">Sala 5 · sala trocada neste dia, também com luz reduzida</span>
+        </li>
+        <li class="pilha-p" style="gap:.35rem">
+          <div class="linha"><span class="forte">Quarta, 18/03 · 15:00</span><span class="status status--agendado"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-relogio"></use></svg>Agendada</span></div>
+          <span>Psicologia com Carla Mendes</span>
+          <span class="suave pequeno">Sala 1</span>
+        </li>
+      </ul>
+    </section>
+    <p class="suave pequeno">Para remarcar ou avisar uma falta, fale com a recepção da clínica.</p>
+  </main>
+  <div id="portal-barra" class="portal-barra"></div>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

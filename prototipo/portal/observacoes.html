@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b6776">
+  <title>Minhas observações · Portal dos responsáveis · NeuroCare (protótipo)</title>
+  <link rel="stylesheet" href="../assets/estilo.css">
+</head>
+<body class="portal" data-ativo="mais">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header class="portal-topo">
+    <a class="marca" href="../index.html">Neuro<span>Care</span></a>
+    <span class="crianca-chip"><span class="avatar" aria-hidden="true">LF</span>Lucas F.</span>
+  </header>
+  <main id="conteudo" class="portal-conteudo" tabindex="-1">
+    <nav class="trilha" aria-label="Você está em" style="margin:0"><ol><li><a href="mais.html">Mais</a></li><li aria-current="page">Minhas observações</li></ol></nav>
+    <div class="cabecalho-pagina">
+      <h1>Minhas observações</h1>
+      <p>Conte para a equipe o que você percebeu em casa.</p>
+    </div>
+    <form class="cartao formulario" data-aviso="Observação enviada para a equipe do Lucas.">
+      <div class="campo">
+        <label for="obs">O que você observou?</label>
+        <span class="ajuda" id="ajuda-obs">Por exemplo: uma palavra nova, uma situação difícil, mudanças no sono ou na alimentação.</span>
+        <textarea id="obs" aria-describedby="ajuda-obs" rows="5"></textarea>
+      </div>
+      <button class="botao botao--primario botao--bloco" type="submit"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-enviar"></use></svg>Enviar observação</button>
+      <p class="suave pequeno">Só a equipe do Lucas lê as observações. Em caso de urgência, ligue para a clínica.</p>
+    </form>
+    <section class="cartao" aria-labelledby="t-enviadas">
+      <h2 id="t-enviadas">Enviadas</h2>
+      <ul class="lista">
+        <li><p class="suave pequeno">09/03/2026 · Mariana F.</p><p>No almoço de domingo o Lucas pediu "água, por favor" sozinho. Foi a primeira vez com três palavras.</p></li>
+        <li><p class="suave pequeno">02/03/2026 · Paulo F.</p><p>Ficou muito agitado na festa da escola por causa do som alto. Usamos o fone e ele conseguiu ficar mais 20 minutos.</p></li>
+        <li><p class="suave pequeno">22/02/2026 · Mariana F.</p><p>Está dormindo melhor desde que passamos a usar a rotina com figuras antes de dormir.</p></li>
+      </ul>
+    </section>
+  </main>
+  <div id="portal-barra" class="portal-barra"></div>
+  <script src="../assets/app.js"></script>
+</body>
+</html>
