@@ -10,7 +10,7 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from neurothay.seeds.carga import carregar
-from tests.apoio import FabricaCliente, cliente_para, nova_config
+from tests.apoio import SENHAS_TESTE, AppECliente, FabricaCliente, cliente_para, nova_config
 from tests.banco import (
     MOTIVO_SEM_BANCO,
     URL_ADMIN,
@@ -50,19 +50,23 @@ def bancos() -> Iterator[Bancos]:
         pytest.skip(MOTIVO_SEM_BANCO)
     with banco_temporario() as url_dono:
         command.upgrade(config_alembic(url_dono), "head")
-        with login_app(url_dono) as url_app:
+        with (
+            login_app(url_dono) as url_app,
+            login_app(url_dono, "neurothay_auth") as url_auth,
+            login_app(url_dono, "neurothay_plataforma") as url_plataforma,
+        ):
 
             async def carregar_seeds() -> dict[str, bool]:
                 engine_app = create_async_engine(url_app, poolclass=pool.NullPool)
                 engine_dono = create_async_engine(url_dono, poolclass=pool.NullPool)
                 try:
-                    return await carregar(engine_app, engine_dono)
+                    return await carregar(engine_app, engine_dono, senhas=SENHAS_TESTE)
                 finally:
                     await engine_app.dispose()
                     await engine_dono.dispose()
 
             assert all(executar(carregar_seeds).values())
-            yield Bancos(dono=url_dono, app=url_app)
+            yield Bancos(dono=url_dono, app=url_app, auth=url_auth, plataforma=url_plataforma)
 
 
 @pytest.fixture
@@ -79,3 +83,19 @@ async def engine_dono(bancos: Bancos) -> AsyncIterator[AsyncEngine]:
     engine = create_async_engine(bancos.dono, poolclass=pool.NullPool)
     yield engine
     await engine.dispose()
+
+
+@pytest.fixture
+async def api(bancos: Bancos) -> AsyncIterator[AppECliente]:
+    """App ligada ao banco com seeds (três logins, um por papel) e cliente HTTP em processo.
+
+    Limites de requisição em memória, novos a cada teste.
+    """
+    config = nova_config(
+        banco_url=bancos.app,
+        banco_url_auth=bancos.auth,
+        banco_url_plataforma=bancos.plataforma,
+        banco_timeout=5.0,
+    )
+    async with cliente_para(config) as par:
+        yield par

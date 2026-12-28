@@ -1,25 +1,66 @@
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from neurothay.config import Config
+from neurothay.nucleo.seguranca import gerar_chave_pem
 from tests.apoio import FabricaCliente
+
+URL = "postgresql+psycopg://u:p@banco:5432/n"
+
+
+def _ambiente_minimo(monkeypatch: pytest.MonkeyPatch, ambiente: str) -> None:
+    monkeypatch.setenv("NEUROTHAY_AMBIENTE", ambiente)
+    for variavel in ("BANCO_URL", "BANCO_URL_AUTH", "BANCO_URL_PLATAFORMA"):
+        monkeypatch.setenv(f"NEUROTHAY_{variavel}", URL)
 
 
 def test_config_le_variaveis_neurothay(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("NEUROTHAY_BANCO_URL", "postgresql+psycopg://u:p@banco:5432/n")
-    monkeypatch.setenv("NEUROTHAY_AMBIENTE", "producao")
+    _ambiente_minimo(monkeypatch, "producao")
     monkeypatch.setenv(
         "NEUROTHAY_CORS_ORIGENS", "https://app.neurothay.example, http://localhost:3000"
     )
+    monkeypatch.setenv("NEUROTHAY_JWT_CHAVE_PRIVADA", gerar_chave_pem())
+    monkeypatch.setenv("NEUROTHAY_CHAVE_TOTP", "A" * 43 + "=")
+    monkeypatch.setenv("NEUROTHAY_REDIS_URL", "redis://redis:6379/0")
+    monkeypatch.setenv("NEUROTHAY_SMTP_STARTTLS", "true")
 
     config = Config()
 
     assert config.ambiente == "producao"
     assert config.cors_origens == ("https://app.neurothay.example", "http://localhost:3000")
     assert config.documentacao_publica is False
-    # A senha do banco não aparece na representação da configuração.
+    assert config.cookie_seguro is True
+    # A senha do banco e as chaves não aparecem na representação da configuração.
     assert "p@banco" not in repr(config)
+    assert "PRIVATE KEY" not in repr(config)
+
+
+def test_producao_exige_chaves_redis_e_tls(monkeypatch: pytest.MonkeyPatch) -> None:
+    _ambiente_minimo(monkeypatch, "producao")
+
+    with pytest.raises(ValidationError) as erro:
+        Config()
+
+    mensagem = str(erro.value)
+    for variavel in ("JWT_CHAVE_PRIVADA", "CHAVE_TOTP", "REDIS_URL"):
+        assert f"NEUROTHAY_{variavel}" in mensagem
+
+
+def test_email_no_log_so_em_desenvolvimento(monkeypatch: pytest.MonkeyPatch) -> None:
+    _ambiente_minimo(monkeypatch, "homologacao")
+    monkeypatch.setenv("NEUROTHAY_JWT_CHAVE_PRIVADA", gerar_chave_pem())
+    monkeypatch.setenv("NEUROTHAY_CHAVE_TOTP", "A" * 43 + "=")
+    monkeypatch.setenv("NEUROTHAY_REDIS_URL", "redis://redis:6379/0")
+    monkeypatch.setenv("NEUROTHAY_SMTP_STARTTLS", "true")
+    monkeypatch.setenv("NEUROTHAY_EMAIL_MODO", "log")
+
+    with pytest.raises(ValidationError, match="EMAIL_MODO"):
+        Config()
+
+    _ambiente_minimo(monkeypatch, "local")
+    assert Config().cookie_seguro is False
 
 
 @pytest.mark.anyio

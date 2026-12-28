@@ -34,7 +34,7 @@ async def test_define_o_contexto_so_dentro_da_transacao(bancos: Bancos) -> None:
     finally:
         await engine.dispose()
 
-    assert tuple(dentro) == (str(A), str(usuario), str(requisicao), "neurothay")
+    assert tuple(dentro) == (str(A), str(usuario), str(requisicao), "neurothay, procrastinate")
     assert depois[:3] == ("", "", "")
 
 

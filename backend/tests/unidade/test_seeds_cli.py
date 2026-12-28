@@ -9,7 +9,8 @@ from tests.apoio import URL_BANCO_INACESSIVEL
 def test_recusa_producao(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("NEUROTHAY_BANCO_URL", URL_BANCO_INACESSIVEL)
+    for variavel in ("BANCO_URL", "BANCO_URL_AUTH", "BANCO_URL_PLATAFORMA"):
+        monkeypatch.setenv(f"NEUROTHAY_{variavel}", URL_BANCO_INACESSIVEL)
     monkeypatch.setenv("NEUROTHAY_BANCO_URL_MIGRACOES", URL_BANCO_INACESSIVEL)
     monkeypatch.setenv("NEUROTHAY_AMBIENTE", "producao")
 
@@ -20,7 +21,8 @@ def test_recusa_producao(
 def test_exige_url_administrativa(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("NEUROTHAY_BANCO_URL", URL_BANCO_INACESSIVEL)
+    for variavel in ("BANCO_URL", "BANCO_URL_AUTH", "BANCO_URL_PLATAFORMA"):
+        monkeypatch.setenv(f"NEUROTHAY_{variavel}", URL_BANCO_INACESSIVEL)
     monkeypatch.delenv("NEUROTHAY_BANCO_URL_MIGRACOES", raising=False)
     monkeypatch.setenv("NEUROTHAY_AMBIENTE", "local")
 
