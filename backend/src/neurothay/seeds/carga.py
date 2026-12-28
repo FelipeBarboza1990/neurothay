@@ -1,9 +1,10 @@
 """Carga de dados fictícios para desenvolvimento e testes (duas clínicas, todas as tabelas).
 
 Tudo aqui é inventado: nomes no formato do protótipo ("Lucas F."), e-mails no domínio
-reservado ``.example``, sem CPF. As colunas ``*_cifrado`` recebem um marcador legível
-(``SEED_FICTICIO``), não texto cifrado: a cifra por clínica chega com ``nucleo/cifra.py``.
-O relatório liberado aponta para um documento cujo arquivo não existe no armazenamento.
+reservado ``.example``, sem CPF. As colunas ``*_cifrado`` são cifradas de verdade, com a
+chave de campos da API (:class:`~neurothay.nucleo.cifra.CifraCampos`; sem
+``NEUROTHAY_CHAVE_CAMPOS``, a de desenvolvimento). Os documentos (relatório liberado e termos
+assinados digitalizados) apontam para arquivos que não existem no armazenamento.
 
 Como grava:
 
@@ -26,7 +27,9 @@ dados já existem é pulada inteira, e cada clínica é gravada em uma única tr
 
 import base64
 import hashlib
+import json
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
@@ -77,12 +80,23 @@ from neurothay.modulos.portal.modelos import (
 from neurothay.modulos.relatorios.modelos import Documento, Relatorio
 from neurothay.modulos.sessoes.modelos import ObservacaoProfissional, Sessao, SessaoObjetivo
 from neurothay.nucleo.banco import sessao_clinica
+from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.modelos import ChaveIdempotencia
 from neurothay.nucleo.seguranca import CifraTotp, Senhas
 
 _ESPACO = uuid.UUID("6f1d3c2a-5b4e-4f00-9a7c-000000005eed")
 _FUSO = timezone(timedelta(hours=-3))  # America/Sao_Paulo, sem horário de verão desde 2019
+# Marcador das colunas *_cifrado gravadas por versões antigas da carga (texto legível): a
+# carga troca esses valores pelo texto cifrado ao rodar de novo num banco antigo.
 MARCADOR = b"SEED_FICTICIO: "
+# Colunas cifradas que a carga preenche: (tabela, coluna).
+COLUNAS_CIFRADAS: tuple[tuple[str, str], ...] = (
+    ("perfil_crianca", "historico_desenvolvimento_cifrado"),
+    ("observacoes_responsaveis", "texto_cifrado"),
+    ("observacoes_profissionais", "texto_cifrado"),
+    ("relatorios", "conteudo_cifrado"),
+    ("ia_sugestoes", "conteudo_sugerido_cifrado"),
+)
 
 
 def id_seed(*partes: str) -> uuid.UUID:
@@ -94,8 +108,17 @@ def _sha256(conteudo: str) -> bytes:
     return hashlib.sha256(conteudo.encode()).digest()
 
 
-def _falso_cifrado(conteudo: str) -> bytes:
-    return MARCADOR + conteudo.encode()
+@dataclass(frozen=True)
+class Cifrador:
+    """Cifra os textos fictícios de uma clínica como a API faz (mesma chave e AAD)."""
+
+    cifra: CifraCampos
+    clinica_id: uuid.UUID
+
+    def __call__(self, tabela: str, coluna: str, registro_id: uuid.UUID, texto: str) -> bytes:
+        return self.cifra.cifrar(
+            self.clinica_id, texto, tabela=tabela, coluna=coluna, registro_id=registro_id
+        )
 
 
 def _instante(dia: date, hora: int, minuto: int = 0) -> datetime:
@@ -118,11 +141,26 @@ class ProfissionalSeed:
 
 
 @dataclass(frozen=True)
+class PerfilSeed:
+    """Perfil clínico resumido das demais crianças (a primeira tem o perfil do protótipo)."""
+
+    nivel_suporte: int | None
+    comunicacao_tipo: str
+    comunicacao_descricao: str
+    sensibilidade: tuple[str, str, str, str]  # sistema, tipo_resposta, descrição, o que ajuda
+    interesse: str
+    adaptacao: str
+
+
+@dataclass(frozen=True)
 class CriancaSeed:
     chave: str
     nome: str
     nascimento: date
     sexo: str
+    # Das demais crianças: a mãe (representante legal, sem conta no portal) e o perfil.
+    mae: PessoaSeed | None = None
+    perfil: PerfilSeed | None = None
 
 
 @dataclass(frozen=True)
@@ -134,7 +172,8 @@ class ClinicaSeed:
     recepcao: PessoaSeed
     # O primeiro profissional atende na série semanal; o segundo, em escala (sessão avulsa).
     profissionais: tuple[ProfissionalSeed, ...]
-    # A primeira criança recebe o prontuário completo; as demais, cadastro e equipe.
+    # A primeira criança recebe o prontuário completo; as demais, cadastro, família,
+    # consentimento, perfil resumido e equipe.
     criancas: tuple[CriancaSeed, ...]
     # Responsáveis da primeira criança: (pessoa, parentesco); o primeiro é o representante legal.
     responsaveis: tuple[tuple[PessoaSeed, str], ...]
@@ -155,8 +194,46 @@ CLINICAS: tuple[ClinicaSeed, ...] = (
         ),
         criancas=(
             CriancaSeed("lucas", "Lucas F.", date(2019, 8, 14), "masculino"),
-            CriancaSeed("helena", "Helena M.", date(2020, 2, 3), "feminino"),
-            CriancaSeed("sofia", "Sofia A.", date(2018, 11, 21), "feminino"),
+            CriancaSeed(
+                "helena",
+                "Helena M.",
+                date(2020, 2, 3),
+                "feminino",
+                mae=PessoaSeed("claudia", "Cláudia M."),
+                perfil=PerfilSeed(
+                    nivel_suporte=1,
+                    comunicacao_tipo="verbal",
+                    comunicacao_descricao="Fala frases completas; evita contato visual prolongado.",
+                    sensibilidade=(
+                        "tatil",
+                        "hiper_responsivo",
+                        "Roupas com etiqueta e tecidos ásperos.",
+                        "Roupas sem etiqueta; avisar antes de tocar.",
+                    ),
+                    interesse="Desenhar animais",
+                    adaptacao="Combinar a sequência da sessão no começo, com 3 figuras.",
+                ),
+            ),
+            CriancaSeed(
+                "sofia",
+                "Sofia A.",
+                date(2018, 11, 21),
+                "feminino",
+                mae=PessoaSeed("roberta", "Roberta A."),
+                perfil=PerfilSeed(
+                    nivel_suporte=None,
+                    comunicacao_tipo="nao_verbal",
+                    comunicacao_descricao="Comunica por gestos e prancha de comunicação.",
+                    sensibilidade=(
+                        "vestibular",
+                        "busca_sensorial",
+                        "Procura balanço e giros.",
+                        "Pausa no balanço entre as atividades.",
+                    ),
+                    interesse="Bolhas de sabão",
+                    adaptacao="Prancha de comunicação sempre à vista.",
+                ),
+            ),
         ),
         responsaveis=(
             (PessoaSeed("mariana", "Mariana F."), "mae"),
@@ -176,8 +253,46 @@ CLINICAS: tuple[ClinicaSeed, ...] = (
         ),
         criancas=(
             CriancaSeed("davi", "Davi R.", date(2020, 5, 9), "masculino"),
-            CriancaSeed("miguel", "Miguel T.", date(2019, 1, 30), "masculino"),
-            CriancaSeed("alice", "Alice B.", date(2021, 7, 12), "feminino"),
+            CriancaSeed(
+                "miguel",
+                "Miguel T.",
+                date(2019, 1, 30),
+                "masculino",
+                mae=PessoaSeed("sandra", "Sandra T."),
+                perfil=PerfilSeed(
+                    nivel_suporte=2,
+                    comunicacao_tipo="verbal",
+                    comunicacao_descricao="Palavras isoladas; repete frases de desenhos.",
+                    sensibilidade=(
+                        "auditivo",
+                        "hiper_responsivo",
+                        "Choro de outras crianças.",
+                        "Fone abafador e sala afastada da recepção.",
+                    ),
+                    interesse="Carros",
+                    adaptacao="Timer visual antes de trocar de atividade.",
+                ),
+            ),
+            CriancaSeed(
+                "alice",
+                "Alice B.",
+                date(2021, 7, 12),
+                "feminino",
+                mae=PessoaSeed("fernanda", "Fernanda B."),
+                perfil=PerfilSeed(
+                    nivel_suporte=None,
+                    comunicacao_tipo="verbal",
+                    comunicacao_descricao="Atraso de fala; usa frases de 2 palavras.",
+                    sensibilidade=(
+                        "gustativo",
+                        "hiper_responsivo",
+                        "Recusa alimentos pastosos.",
+                        "Oferecer opções com textura firme.",
+                    ),
+                    interesse="Músicas com gestos",
+                    adaptacao="Atividades curtas, de até 10 minutos.",
+                ),
+            ),
         ),
         responsaveis=((PessoaSeed("patricia", "Patrícia R."), "mae"),),
     ),
@@ -340,7 +455,185 @@ async def _gravar(sessao: AsyncSession, *objetos: Base) -> None:
     await sessao.flush()
 
 
-async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
+# Termos publicados em cada clínica: (chave do id, finalidade, texto fictício).
+TERMOS: tuple[tuple[str, str, str], ...] = (
+    (
+        "atendimento",
+        "atendimento_e_prontuario",
+        "Termo fictício de consentimento (dados de demonstração). Autorizo a clínica a tratar "
+        "os dados pessoais e de saúde da criança para o atendimento terapêutico e a guarda do "
+        "prontuário. Posso revogar este consentimento a qualquer momento; o prontuário continua "
+        "guardado pelo prazo legal.",
+    ),
+    (
+        "portal",
+        "portal_responsaveis",
+        "Termo fictício de consentimento (dados de demonstração). Autorizo a clínica a "
+        "disponibilizar no portal dos responsáveis a agenda, os relatórios liberados e as "
+        "atividades para casa da criança. Posso revogar este consentimento a qualquer momento.",
+    ),
+)
+
+
+def _perfil_principal(
+    i: Callable[..., uuid.UUID],
+    cid: uuid.UUID,
+    crianca: uuid.UUID,
+    autor: uuid.UUID,
+    cif: Cifrador,
+) -> list[Base]:
+    """Perfil clínico da primeira criança, com os dados do protótipo (``crianca.html``)."""
+    perfil_id = i("perfil", "principal")
+    historico = {
+        "gestacao_e_nascimento": "Gestação a termo, parto sem intercorrências (fictício).",
+        "marcos": [
+            {"marco": "Andou", "idade_meses": 15},
+            {"marco": "Primeiras palavras", "idade_meses": 36},
+            {"marco": "Desfralde diurno", "idade_meses": 48},
+        ],
+        "historico_escolar": "1º ano do ensino fundamental, com mediadora.",
+        "atendimentos_anteriores": "Fonoaudiologia em outro serviço, de 2022 a 2024.",
+    }
+    sensibilidades = [
+        (
+            "auditiva",
+            "auditivo",
+            "hiper_responsivo",
+            "Sons altos e repentinos (secador de mãos, liquidificador): tapa os ouvidos, "
+            "pode se jogar no chão.",
+            "Fone abafador; avisar antes.",
+            True,
+        ),
+        (
+            "visual",
+            "visual",
+            "hiper_responsivo",
+            "Luz fluorescente forte: fecha os olhos, recusa a atividade.",
+            "Sala 2 com luz reduzida.",
+            True,
+        ),
+        (
+            "tatil",
+            "tatil",
+            "hiper_responsivo",
+            "Toque leve sem aviso: se afasta, chora.",
+            "Avisar e tocar com firmeza.",
+            True,
+        ),
+        (
+            "proprioceptiva",
+            "proprioceptivo",
+            "busca_sensorial",
+            "Busca pressão profunda (abraço apertado, cobertor pesado) e balanço.",
+            "Pressão profunda nos ombros.",
+            False,
+        ),
+    ]
+    interesses = ["Dinossauros", "Trens", "Números e contagem", "Música infantil em volume baixo"]
+    adaptacoes = [
+        ("rotina", "Rotina visual no início de cada sessão, com 3 a 4 figuras.", None),
+        ("timer", "Timer visual 2 minutos antes de trocar de atividade.", "Transições"),
+        ("fone", "Fone abafador disponível na sala.", None),
+        ("sala", "Atendimento na Sala 2 (luz reduzida, sem janela para a rua).", None),
+        ("cadeira", "Cadeira com apoio para os pés nas atividades de mesa.", "Atividades de mesa"),
+    ]
+    return [
+        PerfilCrianca(
+            id=perfil_id,
+            clinica_id=cid,
+            crianca_id=crianca,
+            nivel_suporte=2,
+            nivel_suporte_fonte="informado_por_responsavel",
+            comunicacao_tipo="verbal",
+            comunicacao_descricao=(
+                "Fala frases curtas, de 2 a 3 palavras, principalmente para pedir. Usa cartões "
+                "com figuras para escolher atividades e para pedir pausa. Entende instruções "
+                "simples com apoio visual."
+            ),
+            recursos_comunicacao=["cartões com figuras", "gestos"],
+            historico_desenvolvimento_cifrado=cif(
+                "perfil_crianca",
+                "historico_desenvolvimento_cifrado",
+                perfil_id,
+                json.dumps(historico, ensure_ascii=False),
+            ),
+            atualizado_por_usuario_id=autor,
+        ),
+        *(
+            SensibilidadeSensorial(
+                id=i("sensibilidade", chave),
+                clinica_id=cid,
+                crianca_id=crianca,
+                sistema=sistema,
+                tipo_resposta=resposta,
+                descricao=descricao,
+                o_que_ajuda=ajuda,
+                destaque=destaque,
+            )
+            for chave, sistema, resposta, descricao, ajuda, destaque in sensibilidades
+        ),
+        *(
+            Interesse(id=i("interesse", nome), clinica_id=cid, crianca_id=crianca, descricao=nome)
+            for nome in interesses
+        ),
+        Interesse(
+            id=i("interesse", "massinha"),
+            clinica_id=cid,
+            crianca_id=crianca,
+            descricao="Massinha",
+            observacao="Usada como pausa entre tarefas.",
+        ),
+        *(
+            NecessidadeAdaptacao(
+                id=i("necessidade", chave),
+                clinica_id=cid,
+                crianca_id=crianca,
+                descricao=descricao,
+                contexto=contexto,
+            )
+            for chave, descricao, contexto in adaptacoes
+        ),
+    ]
+
+
+def _perfil_resumido(
+    i: Callable[..., uuid.UUID], cid: uuid.UUID, k: CriancaSeed, autor: uuid.UUID
+) -> list[Base]:
+    assert k.perfil is not None  # noqa: S101 - só as crianças com perfil resumido
+    p = k.perfil
+    crianca = i("crianca", k.chave)
+    sistema, resposta, descricao, ajuda = p.sensibilidade
+    return [
+        PerfilCrianca(
+            id=i("perfil", k.chave),
+            clinica_id=cid,
+            crianca_id=crianca,
+            nivel_suporte=p.nivel_suporte,
+            nivel_suporte_fonte="informado_por_responsavel" if p.nivel_suporte else None,
+            comunicacao_tipo=p.comunicacao_tipo,
+            comunicacao_descricao=p.comunicacao_descricao,
+            atualizado_por_usuario_id=autor,
+        ),
+        SensibilidadeSensorial(
+            id=i("sensibilidade", k.chave),
+            clinica_id=cid,
+            crianca_id=crianca,
+            sistema=sistema,
+            tipo_resposta=resposta,
+            descricao=descricao,
+            o_que_ajuda=ajuda,
+            destaque=True,
+        ),
+        Interesse(
+            id=i("interesse", k.chave), clinica_id=cid, crianca_id=crianca, descricao=p.interesse
+        ),
+        NecessidadeAdaptacao(
+            id=i("necessidade", k.chave), clinica_id=cid, crianca_id=crianca, descricao=p.adaptacao
+        ),
+    ]
+
+
+async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed, cif: Cifrador) -> None:
     cid = id_seed(c.chave, "clinica")
 
     def i(*partes: str) -> uuid.UUID:
@@ -391,14 +684,17 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
         Sala(id=i("sala", "2"), clinica_id=cid, nome="Sala 2 (luz reduzida)"),
         Area(id=i("area", "comunicacao"), clinica_id=cid, nome="Comunicação"),
         Area(id=i("area", "autonomia"), clinica_id=cid, nome="Autonomia"),
-        TermoConsentimento(
-            id=i("termo", "atendimento"),
-            clinica_id=cid,
-            finalidade="atendimento_e_prontuario",
-            versao="1.0",
-            texto="Termo fictício de consentimento para atendimento e prontuário (seed).",
-            texto_sha256=_sha256("Termo fictício de consentimento (seed)."),
-            publicado_em=_instante(date(2026, 1, 5), 9),
+        *(
+            TermoConsentimento(
+                id=i("termo", chave),
+                clinica_id=cid,
+                finalidade=finalidade,
+                versao="1.0",
+                texto=texto,
+                texto_sha256=_sha256(texto),
+                publicado_em=_instante(date(2026, 1, 5), 9),
+            )
+            for chave, finalidade, texto in TERMOS
         ),
     )
     await _gravar(
@@ -432,7 +728,7 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
                 nome=k.nome,
                 data_nascimento=k.nascimento,
                 sexo=k.sexo,
-                data_inicio_atendimento=date(2026, 6, 1),
+                data_inicio_atendimento=date(2024, 8, 1) if k is principal else date(2026, 6, 1),
             )
             for k in c.criancas
         ),
@@ -444,11 +740,12 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
                 nome=r.nome,
                 email=_email(r.chave, c.dominio),
             )
-            for r, _ in c.responsaveis
+            for r in [*(r for r, _ in c.responsaveis), *(k.mae for k in c.criancas if k.mae)]
         ),
     )
 
-    # Família, consentimento, perfil clínico e equipe da criança.
+    # Família, perfil clínico e equipe da criança.
+    demais = [k for k in c.criancas if k.mae is not None and k.perfil is not None]
     await _gravar(
         sessao,
         *(
@@ -465,6 +762,19 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
             for r, parentesco in c.responsaveis
         ),
         *(
+            CriancaResponsavel(
+                id=i("crianca_responsavel", k.mae.chave),
+                clinica_id=cid,
+                crianca_id=i("crianca", k.chave),
+                responsavel_id=i("responsavel", k.mae.chave),
+                parentesco="mae",
+                representante_legal=True,
+                inicio=date(2026, 6, 1),
+            )
+            for k in demais
+            if k.mae is not None
+        ),
+        *(
             EquipeCrianca(
                 id=i("equipe", k.chave, p.chave),
                 clinica_id=cid,
@@ -475,69 +785,49 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
             for k in c.criancas
             for p in (c.profissionais if k is principal else c.profissionais[:1])
         ),
-        PerfilCrianca(
-            id=i("perfil", principal.chave),
-            clinica_id=cid,
-            crianca_id=crianca,
-            nivel_suporte=2,
-            nivel_suporte_fonte="informado_por_responsavel",
-            comunicacao_tipo="verbal",
-            comunicacao_descricao="Frases curtas de 2 a 3 palavras; usa cartões com figuras.",
-            recursos_comunicacao=["cartões com figuras", "gestos"],
-            atualizado_por_usuario_id=gestor_u,
-        ),
-        SensibilidadeSensorial(
-            id=i("sensibilidade", "auditiva"),
-            clinica_id=cid,
-            crianca_id=crianca,
-            sistema="auditivo",
-            tipo_resposta="hiper_responsivo",
-            descricao="Sons altos e repentinos (secador de mãos, liquidificador).",
-            o_que_ajuda="Fone abafador; avisar antes.",
-            destaque=True,
-        ),
-        SensibilidadeSensorial(
-            id=i("sensibilidade", "proprioceptiva"),
-            clinica_id=cid,
-            crianca_id=crianca,
-            sistema="proprioceptivo",
-            tipo_resposta="busca_sensorial",
-            descricao="Busca pressão profunda (abraço apertado, cobertor pesado).",
-        ),
-        Interesse(
-            id=i("interesse", "dinossauros"),
-            clinica_id=cid,
-            crianca_id=crianca,
-            descricao="Dinossauros",
-        ),
-        Interesse(
-            id=i("interesse", "trens"), clinica_id=cid, crianca_id=crianca, descricao="Trens"
-        ),
-        NecessidadeAdaptacao(
-            id=i("necessidade", "rotina"),
-            clinica_id=cid,
-            crianca_id=crianca,
-            descricao="Rotina visual no início de cada sessão, com 3 a 4 figuras.",
+        *_perfil_principal(i, cid, crianca, gestor_u, cif),
+        *(objeto for k in demais for objeto in _perfil_resumido(i, cid, k, gestor_u)),
+        # Termos assinados digitalizados (evidência do consentimento registrado pela clínica).
+        *(
+            Documento(
+                id=i("documento", "termo", k.chave),
+                clinica_id=cid,
+                crianca_id=i("crianca", k.chave),
+                categoria="termo_consentimento",
+                nome_arquivo=f"termo-consentimento-{k.chave}.pdf",
+                chave_objeto=f"clinicas/{cid}/{i('documento', 'termo', k.chave)}",
+                mime_tipo="application/pdf",
+                tamanho_bytes=2048,
+                sha256=_sha256(f"seed termo {k.chave}"),
+                status="disponivel",
+            )
+            for k in c.criancas
+            if k is principal or k in demais
         ),
     )
+    representantes = [(principal, legal), *((k, k.mae) for k in demais if k.mae is not None)]
     await _gravar(
         sessao,
-        Consentimento(
-            id=i("consentimento", legal.chave),
-            clinica_id=cid,
-            crianca_id=crianca,
-            responsavel_id=i("responsavel", legal.chave),
-            termo_id=i("termo", "atendimento"),
-            finalidade="atendimento_e_prontuario",
-            meio="aceite_eletronico",
-            concedido_em=_instante(date(2026, 1, 12), 10),
-            registrado_por_usuario_id=gestor_u,
+        *(
+            Consentimento(
+                id=i("consentimento", r.chave),
+                clinica_id=cid,
+                crianca_id=i("crianca", k.chave),
+                responsavel_id=i("responsavel", r.chave),
+                termo_id=i("termo", "atendimento"),
+                finalidade="atendimento_e_prontuario",
+                meio="assinatura_digitalizada",
+                concedido_em=_instante(date(2026, 1, 12), 10),
+                evidencia_documento_id=i("documento", "termo", k.chave),
+                registrado_por_usuario_id=gestor_u,
+            )
+            for k, r in representantes
         ),
         Diagnostico(
             id=i("diagnostico", "tea"),
             clinica_id=cid,
             crianca_id=crianca,
-            descricao="Transtorno do espectro autista (laudo externo fictício)",
+            descricao="Transtorno do espectro autista (laudo externo fictício de 2023)",
             cid_versao="CID-11",
             cid_codigo="6A02",
             fonte="informado_por_responsavel",
@@ -548,7 +838,7 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
     )
 
     await _carregar_plano(sessao, c, cid, crianca, p_serie, p_escala, gestor_u)
-    await _carregar_agenda_e_sessoes(sessao, c, cid, crianca, p_serie, p_escala, gestor_u)
+    await _carregar_agenda_e_sessoes(sessao, c, cid, crianca, p_serie, p_escala, gestor_u, cif)
 
     # Portal, relatório, LGPD, idempotência e IA (fase 2).
     objetivo_pedir = i("objetivo", "v2", "pedir")
@@ -562,7 +852,12 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
             crianca_id=crianca,
             responsavel_id=i("responsavel", legal.chave),
             data_referencia=date(2026, 12, 13),
-            texto_cifrado=_falso_cifrado("Pediu 'água, por favor' sozinho no almoço."),
+            texto_cifrado=cif(
+                "observacoes_responsaveis",
+                "texto_cifrado",
+                i("observacao_responsavel", "1"),
+                "Pediu 'água, por favor' sozinho no almoço.",
+            ),
         ),
         AtividadeCasa(
             id=i("atividade_casa", "cartoes"),
@@ -635,7 +930,12 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
             provedor="ficticio",
             modelo="nenhum",
             versao_prompt="0",
-            conteudo_sugerido_cifrado=_falso_cifrado("Sugestão fictícia pendente de revisão."),
+            conteudo_sugerido_cifrado=cif(
+                "ia_sugestoes",
+                "conteudo_sugerido_cifrado",
+                i("ia", "resumo"),
+                "Sugestão fictícia pendente de revisão.",
+            ),
         ),
     )
     await _gravar(
@@ -656,7 +956,9 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed) -> None:
             titulo="Relatório de evolução: dezembro de 2026",
             periodo_inicio=date(2026, 12, 1),
             periodo_fim=date(2026, 12, 22),
-            conteudo_cifrado=_falso_cifrado("Relatório fictício."),
+            conteudo_cifrado=cif(
+                "relatorios", "conteudo_cifrado", i("relatorio", "dez"), "Relatório fictício."
+            ),
             status="liberado_responsaveis",
             finalizado_em=_instante(date(2026, 12, 22), 17),
             liberado_em=_instante(date(2026, 12, 23), 9),
@@ -792,6 +1094,7 @@ async def _carregar_agenda_e_sessoes(
     p_serie: uuid.UUID,
     p_escala: uuid.UUID,
     gestor_u: uuid.UUID,
+    cif: Cifrador,
 ) -> None:
     """Série terça/quinta às 14h (realizadas, uma falta, futuras) e uma sessão avulsa."""
 
@@ -897,7 +1200,12 @@ async def _carregar_agenda_e_sessoes(
             crianca_id=crianca,
             profissional_id=p_serie,
             data_referencia=date(2026, 12, 8),
-            texto_cifrado=_falso_cifrado("Pediu pausa com o cartão duas vezes sem dica."),
+            texto_cifrado=cif(
+                "observacoes_profissionais",
+                "texto_cifrado",
+                i("observacao_profissional", "1"),
+                "Pediu pausa com o cartão duas vezes sem dica.",
+            ),
         )
     )
     await _gravar(sessao, *medidas)
@@ -918,12 +1226,15 @@ async def carregar(
     *,
     senhas: Senhas | None = None,
     cifra: CifraTotp | None = None,
+    campos: CifraCampos | None = None,
 ) -> dict[str, bool]:
     """Carrega as duas clínicas; devolve, por clínica, se ela foi gravada agora.
 
-    ``cifra`` precisa ser a mesma da API (``NEUROTHAY_CHAVE_TOTP``; sem ela, a chave de
-    desenvolvimento), senão os segredos TOTP gravados não se decifram no login.
+    ``cifra`` e ``campos`` precisam ser as mesmas da API (``NEUROTHAY_CHAVE_TOTP`` e
+    ``NEUROTHAY_CHAVE_CAMPOS``; sem elas, as chaves de desenvolvimento), senão os segredos
+    TOTP e os campos cifrados gravados não se decifram.
     """
+    campos = campos or CifraCampos.de_desenvolvimento()
     await _carregar_globais(
         engine_admin,
         senhas or Senhas(memoria_kib=65536, iteracoes=3),
@@ -941,8 +1252,30 @@ async def carregar(
                 )
             )
             if existe is None:
-                await _carregar_clinica(sessao, c)
+                await _carregar_clinica(sessao, c, Cifrador(campos, cid))
             await _carregar_recepcao(sessao, c)
             await _carregar_multiclinica(sessao, c)
             gravadas[c.nome] = existe is None
+    await _migrar_marcadores(engine_admin, campos)
     return gravadas
+
+
+async def _migrar_marcadores(engine_admin: AsyncEngine, campos: CifraCampos) -> None:
+    """Banco carregado por uma versão antiga: troca o marcador legível pelo texto cifrado."""
+    async with engine_admin.begin() as conexao:
+        await conexao.execute(text("SET LOCAL search_path TO neurothay"))
+        for tabela, coluna in COLUNAS_CIFRADAS:
+            linhas = await conexao.execute(
+                text(
+                    f"SELECT id, clinica_id, {coluna} AS valor FROM neurothay.{tabela}"  # noqa: S608
+                    f" WHERE substring({coluna} from 1 for :tamanho) = :marcador"
+                ),
+                {"tamanho": len(MARCADOR), "marcador": MARCADOR},
+            )
+            for linha in linhas.all():
+                texto_claro = bytes(linha.valor)[len(MARCADOR) :].decode()
+                cifrado = Cifrador(campos, linha.clinica_id)(tabela, coluna, linha.id, texto_claro)
+                await conexao.execute(
+                    text(f"UPDATE neurothay.{tabela} SET {coluna} = :valor WHERE id = :id"),  # noqa: S608
+                    {"valor": cifrado, "id": linha.id},
+                )
