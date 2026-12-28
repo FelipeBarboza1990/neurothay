@@ -10,10 +10,9 @@ O ``alembic_version`` fica no schema ``public``: o ``downgrade`` até ``base`` a
 """
 
 import os
-from collections.abc import MutableMapping
-from typing import Literal
 
 from alembic import context
+from alembic.runtime.environment import NameFilterParentNames, NameFilterType
 from sqlalchemy import create_engine, pool
 
 from neurothay.modelos import Base
@@ -29,15 +28,9 @@ def _url() -> str:
     return url
 
 
-TipoNome = Literal[
-    "schema", "table", "column", "index", "unique_constraint", "foreign_key_constraint"
-]
-ChavePai = Literal["schema_name", "table_name", "schema_qualified_table_name"]
-
-
-def _incluir_nome(
-    nome: str | None, tipo: TipoNome, _pais: MutableMapping[ChavePai, str | None]
-) -> bool:
+# Tipos do próprio Alembic: a lista de tipos de objeto cresce entre versões (a 1.20 incluiu
+# mais categorias), e um Literal copiado aqui quebraria a checagem de tipos a cada atualização.
+def _incluir_nome(nome: str | None, tipo: NameFilterType, _pais: NameFilterParentNames) -> bool:
     if tipo == "schema":
         return nome == SCHEMA
     return True
