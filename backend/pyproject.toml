@@ -5,7 +5,7 @@ description = "API do NeuroThay: acompanhamento multidisciplinar de crianças ne
 requires-python = ">=3.12,<3.13"
 license = "LicenseRef-Proprietary"
 dependencies = [
-    "alembic==1.18.4",
+    "alembic==1.20.1",
     "argon2-cffi==25.1.0",
     "fastapi==0.170.0",
     "httpx==0.29.0",
