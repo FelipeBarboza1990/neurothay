@@ -113,6 +113,7 @@ class ErroAplicacao(Exception):
         detalhe: str | None = None,
         erros: list[ErroCampo] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
+        extensoes: Mapping[str, Any] | None = None,
     ) -> None:
         padrao = _padrao(status)
         self.status = status
@@ -121,6 +122,9 @@ class ErroAplicacao(Exception):
         self.detalhe = detalhe or padrao.detalhe
         self.erros = erros
         self.cabecalhos = cabecalhos
+        # Membros extras documentados no contrato para um código (ex.: ``conflitos`` do
+        # ``conflito_agenda``); já serializáveis em JSON.
+        self.extensoes = extensoes
         super().__init__(self.detalhe)
 
 
@@ -145,6 +149,7 @@ def resposta_problema(
     detalhe: str | None = None,
     erros: list[ErroCampo] | None = None,
     cabecalhos: Mapping[str, str] | None = None,
+    extensoes: Mapping[str, Any] | None = None,
 ) -> JSONResponse:
     padrao = _padrao(status)
     codigo = codigo or padrao.codigo
@@ -159,7 +164,7 @@ def resposta_problema(
         erros=erros,
     )
     return JSONResponse(
-        problema.model_dump(exclude_none=True),
+        {**(extensoes or {}), **problema.model_dump(exclude_none=True)},
         status_code=status,
         headers=cabecalhos,
         media_type=TIPO_MIDIA_PROBLEMA,
@@ -195,6 +200,7 @@ async def _tratar_erro_aplicacao(request: Request, exc: Exception) -> JSONRespon
         erros=exc.erros,
         cabecalhos=exc.cabecalhos,
         detalhe=exc.detalhe,
+        extensoes=exc.extensoes,
     )
 
 

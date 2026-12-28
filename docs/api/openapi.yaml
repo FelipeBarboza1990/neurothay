@@ -863,6 +863,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Profissional' }
+        '409': { $ref: '#/components/responses/Conflito' }
         '4XX': { $ref: '#/components/responses/Erro' }
 
   /profissionais/{id}:
@@ -899,6 +900,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Profissional' }
+        '409': { $ref: '#/components/responses/Conflito' }
         '4XX': { $ref: '#/components/responses/Erro' }
 
   /profissionais/{id}/disponibilidades:
@@ -939,6 +941,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Disponibilidade' }
+        '409': { $ref: '#/components/responses/Conflito' }
         '4XX': { $ref: '#/components/responses/Erro' }
 
   /disponibilidades/{id}:
@@ -1836,6 +1839,9 @@ paths:
       tags: [Agenda]
       operationId: remarcarAgendamento
       summary: Remarca horário, sala ou profissional (só agendamentos com status agendado)
+      description: >-
+        Campos omitidos não mudam. Enviar só `inicio` desloca o `fim` mantendo a duração;
+        `sala_id: null` tira a sala. Horário ocupado: 409 `conflito_agenda` com `conflitos`.
       x-perfis: [gestor, recepcao, profissional]
       x-regra-equipe: true
       x-auditoria: agendamento.remarcar
@@ -3383,6 +3389,20 @@ components:
               campo: { type: string }
               mensagem: { type: string }
         request_id: { $ref: '#/components/schemas/Uuid' }
+        conflitos:
+          type: array
+          description: >-
+            Só no 409 `conflito_agenda`: os agendamentos que ocupam o profissional ou a sala no
+            horário pedido (sem nomes; o conflitante pode ser de criança fora da equipe de quem
+            pediu). Intervalos `[inicio, fim)`: encostar no fim de outro não conflita.
+          items:
+            type: object
+            required: [agendamento_id, inicio, fim, motivo]
+            properties:
+              agendamento_id: { $ref: '#/components/schemas/Uuid' }
+              inicio: { $ref: '#/components/schemas/DataHora' }
+              fim: { $ref: '#/components/schemas/DataHora' }
+              motivo: { type: string, enum: [profissional_ocupado, sala_ocupada] }
     UrlAssinada:
       type: object
       required: [url, metodo, expira_em]
@@ -3454,11 +3474,14 @@ components:
       type: object
       properties:
         nome: { type: string, minLength: 2, maxLength: 200 }
-        razao_social: { type: string }
-        cnpj: { type: string, pattern: '^[0-9]{14}$' }
+        razao_social: { type: [string, 'null'] }
+        cnpj:
+          type: [string, 'null']
+          pattern: '^[0-9]{14}$'
+          description: Só a plataforma altera; `PATCH /clinica` com outro CNPJ devolve 422
         fuso_horario: { type: string, default: America/Sao_Paulo }
-        encarregado_nome: { type: string }
-        encarregado_email: { type: string, format: email }
+        encarregado_nome: { type: [string, 'null'] }
+        encarregado_email: { type: [string, 'null'], format: email }
         configuracoes:
           type: object
           description: "Preferências da clínica (ex.: duração padrão da sessão, horário de funcionamento)"
@@ -3574,6 +3597,9 @@ components:
         aceito_em: { type: [string, 'null'], format: date-time }
         revogado_em: { type: [string, 'null'], format: date-time }
     ProfissionalEntrada:
+      description: >-
+        No cadastro (`POST`), `nome`, `email` e `profissao` são obrigatórios; no `PATCH`, só os
+        campos enviados mudam. O e-mail é único entre os profissionais da clínica (409).
       type: object
       properties:
         nome: { type: string, minLength: 2, maxLength: 200 }
@@ -3605,14 +3631,14 @@ components:
         dia_semana: { type: integer, minimum: 0, maximum: 6, description: 0 = domingo }
         hora_inicio: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
         hora_fim: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
-        sala_id: { $ref: '#/components/schemas/Uuid' }
+        sala_id: { type: [string, 'null'], format: uuid }
         vigente_de: { $ref: '#/components/schemas/Data' }
-        vigente_ate: { $ref: '#/components/schemas/Data' }
+        vigente_ate: { type: [string, 'null'], format: date }
     Disponibilidade:
       allOf:
         - $ref: '#/components/schemas/DisponibilidadeEntrada'
         - type: object
-          required: [id, profissional_id]
+          required: [id, profissional_id, vigente_de]
           properties:
             id: { $ref: '#/components/schemas/Uuid' }
             profissional_id: { $ref: '#/components/schemas/Uuid' }
@@ -3941,7 +3967,7 @@ components:
       properties:
         crianca_id: { $ref: '#/components/schemas/Uuid' }
         profissional_id: { $ref: '#/components/schemas/Uuid' }
-        sala_id: { $ref: '#/components/schemas/Uuid' }
+        sala_id: { type: [string, 'null'], format: uuid }
         inicio: { $ref: '#/components/schemas/DataHora' }
         fim: { $ref: '#/components/schemas/DataHora' }
     Agendamento:
@@ -3980,6 +4006,9 @@ components:
         profissional_nome: { type: string }
         profissao: { $ref: '#/components/schemas/Profissao' }
     MudancaStatusAgendamento:
+      description: >-
+        Só a partir de `agendado` (senão 409 `conflito`). `realizado` e `falta` só depois do
+        início do atendimento; presença não leva justificativa.
       type: object
       required: [status]
       properties:
@@ -3987,6 +4016,10 @@ components:
         falta_justificada: { type: boolean, description: Obrigatório quando status = falta }
         justificativa: { type: string, description: Obrigatória para cancelamento e falta justificada }
     SerieAgendamentoEntrada:
+      description: >-
+        `hora_inicio` e as datas no horário local da clínica; `data_inicio` hoje ou depois. As
+        semanas contam a partir da semana (domingo a sábado) de `data_inicio`. As ocorrências
+        são geradas até 12 semanas depois do início (o worker estende o horizonte todo dia).
       type: object
       required: [crianca_id, profissional_id, dias_semana, hora_inicio, duracao_minutos, data_inicio]
       properties:
@@ -4319,8 +4352,12 @@ components:
         ocupacao_agenda:
           type: number
           description: Horas agendadas (agendado + realizado) dividido pelas horas disponíveis dos profissionais
-        pacientes_ativos: { type: integer }
-        planos_revisao_vencida: { type: integer }
+        pacientes_ativos:
+          type: integer
+          description: Crianças em atendimento (ativas, não arquivadas); com `profissional_id`, só as da equipe dele
+        planos_revisao_vencida:
+          type: integer
+          description: Planos vigentes com `data_proxima_revisao` antes de hoje (contagem, sem conteúdo)
         por_profissional:
           type: array
           items:
@@ -4344,6 +4381,7 @@ components:
           type: array
           items:
             type: object
+            required: [crianca_id, crianca_nome, plano_id, data_proxima_revisao]
             properties:
               crianca_id: { $ref: '#/components/schemas/Uuid' }
               crianca_nome: { type: string }

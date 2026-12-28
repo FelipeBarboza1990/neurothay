@@ -1,4 +1,5 @@
-"""Rotas do painel do operador da plataforma (``/plataforma/clinicas``)."""
+"""Rotas da clínica do contexto (dados, salas, termos) e do painel do operador da plataforma
+(``/plataforma/clinicas``)."""
 
 import uuid
 from typing import Annotated
@@ -9,9 +10,14 @@ from neurothay.modulos.clinica import servico
 from neurothay.modulos.clinica.esquemas import (
     AlterarStatusEntrada,
     Clinica,
+    ClinicaAtualizacao,
     CriarClinicaEntrada,
+    ListaSalas,
     ListaTermos,
     PaginaClinicas,
+    Sala,
+    SalaAtualizacao,
+    SalaEntrada,
     Termo,
     TermoEntrada,
 )
@@ -97,3 +103,69 @@ async def publicar_termo(
     ctx: Annotated[Contexto, exigir_permissao("termo.publicar")],
 ) -> Termo:
     return await servico.publicar_termo(ctx, entrada)
+
+
+router_clinica = APIRouter(tags=["Clínica"])
+
+
+@router_clinica.get(
+    "/clinica",
+    operation_id="obterClinica",
+    summary="Dados e configurações da clínica do contexto",
+    responses=_4XX,
+)
+async def obter_clinica(
+    ctx: Annotated[Contexto, exigir_permissao("clinica.ler")],
+) -> Clinica:
+    return await servico.obter_clinica(ctx)
+
+
+@router_clinica.patch(
+    "/clinica",
+    operation_id="atualizarClinica",
+    summary="Atualiza dados, encarregado (LGPD) e configurações",
+    responses=_4XX,
+)
+async def atualizar_clinica(
+    entrada: ClinicaAtualizacao,
+    ctx: Annotated[Contexto, exigir_permissao("clinica.atualizar")],
+) -> Clinica:
+    return await servico.atualizar_clinica(ctx, entrada)
+
+
+@router_clinica.get("/salas", operation_id="listarSalas", summary="Lista salas", responses=_4XX)
+async def listar_salas(
+    ctx: Annotated[Contexto, exigir_permissao("sala.listar")],
+) -> ListaSalas:
+    return await servico.listar_salas(ctx)
+
+
+@router_clinica.post(
+    "/salas",
+    operation_id="criarSala",
+    summary="Cria sala",
+    status_code=status.HTTP_201_CREATED,
+    responses={409: documentar_problema("Nome de sala já usado"), **_4XX},
+)
+async def criar_sala(
+    entrada: SalaEntrada,
+    ctx: Annotated[Contexto, exigir_permissao("sala.criar")],
+    resposta: Response,
+) -> Sala:
+    sala = await servico.criar_sala(ctx, entrada)
+    resposta.headers["Location"] = f"/v1/salas/{sala.id}"
+    return sala
+
+
+@router_clinica.patch(
+    "/salas/{id}",
+    operation_id="atualizarSala",
+    summary="Renomeia ou desativa sala",
+    responses=_4XX,
+)
+async def atualizar_sala(
+    id: uuid.UUID,
+    entrada: SalaAtualizacao,
+    ctx: Annotated[Contexto, exigir_permissao("sala.atualizar")],
+) -> Sala:
+    return await servico.atualizar_sala(ctx, id, entrada)

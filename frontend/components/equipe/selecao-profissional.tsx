@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 
 import { Campo } from "@/components/ui/campo";
 import { Selecao } from "@/components/ui/selecao";
+import { listarTodos } from "@/lib/api/listar-todos";
 import type { Profissional } from "@/lib/api/tipos";
 import { useRecurso } from "@/lib/api/use-recurso";
 import { useSessao } from "@/lib/autenticacao/sessao";
@@ -12,11 +13,13 @@ import { NOME_PROFISSAO } from "@/lib/formatos";
 /** Formato do identificador do cadastro, para o campo manual (fallback). */
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function profissao(p: Profissional): string {
+/** Profissão como a clínica descreveu (ou o nome padrão). */
+export function profissao(p: Profissional): string {
   return p.profissao_descricao || NOME_PROFISSAO[p.profissao] || p.profissao;
 }
 
-function conselho(p: Profissional): string {
+/** "CRFa 2-12345/SP", ou vazio sem conselho. */
+export function conselho(p: Profissional): string {
   if (!p.conselho_sigla || !p.conselho_numero) return "";
   return `${p.conselho_sigla} ${p.conselho_numero}${p.conselho_uf ? `/${p.conselho_uf}` : ""}`;
 }
@@ -26,28 +29,12 @@ export function rotuloProfissional(p: Profissional): string {
   return [p.nome, profissao(p), conselho(p)].filter(Boolean).join(" · ");
 }
 
-function normalizar(texto: string): string {
+/** Sem acento e em minúsculas, para filtrar listas. */
+export function normalizar(texto: string): string {
   return texto
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
-}
-
-/** Busca todas as páginas de profissionais ativos (a clínica tem poucas dezenas). */
-async function listarTodos(
-  buscar: (cursor: string | undefined) => Promise<{
-    dados: Profissional[];
-    paginacao: { proximo_cursor?: string | null };
-  }>,
-): Promise<Profissional[]> {
-  const todos: Profissional[] = [];
-  let cursor: string | undefined;
-  do {
-    const pagina = await buscar(cursor);
-    todos.push(...pagina.dados);
-    cursor = pagina.paginacao.proximo_cursor ?? undefined;
-  } while (cursor);
-  return todos;
 }
 
 type PropsSelecaoProfissional = {
@@ -56,6 +43,8 @@ type PropsSelecaoProfissional = {
   erro?: string;
   /** Profissionais que não podem ser escolhidos (já na equipe, por exemplo). */
   excluir?: ReadonlySet<string>;
+  /** Profissional já escolhido ao abrir (convite logo depois do cadastro). */
+  valorInicial?: string;
 };
 
 /**
@@ -63,7 +52,12 @@ type PropsSelecaoProfissional = {
  * lista nativa de opções. Se a lista não puder ser carregada, vira o campo do identificador do
  * cadastro, para a ação não ficar bloqueada.
  */
-export function SelecaoProfissional({ name, erro, excluir }: PropsSelecaoProfissional) {
+export function SelecaoProfissional({
+  name,
+  erro,
+  excluir,
+  valorInicial = "",
+}: PropsSelecaoProfissional) {
   const { cliente } = useSessao();
   const profissionais = useRecurso<readonly Profissional[]>(
     useCallback(
@@ -78,7 +72,7 @@ export function SelecaoProfissional({ name, erro, excluir }: PropsSelecaoProfiss
     ),
   );
   const [filtro, setFiltro] = useState("");
-  const [escolhido, setEscolhido] = useState("");
+  const [escolhido, setEscolhido] = useState(valorInicial);
 
   if (profissionais.falha !== undefined) {
     return (
@@ -88,6 +82,7 @@ export function SelecaoProfissional({ name, erro, excluir }: PropsSelecaoProfiss
         ajuda="Não foi possível carregar a lista de profissionais. Informe o identificador do cadastro."
         autoComplete="off"
         spellCheck={false}
+        defaultValue={valorInicial}
         className="font-mono"
         erro={erro}
       />

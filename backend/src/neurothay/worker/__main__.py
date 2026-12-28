@@ -16,7 +16,7 @@ import psycopg
 from neurothay.config import Config
 from neurothay.nucleo.banco import criar_engines
 from neurothay.nucleo.email import criar_enviador
-from neurothay.nucleo.fila import FILA_EMAILS, conninfo, criar_app_fila
+from neurothay.nucleo.fila import FILA_AGENDA, FILA_EMAILS, conninfo, criar_app_fila
 from neurothay.nucleo.logs import configurar_logs
 from neurothay.worker.tarefas import CHAVE_RECURSOS, Recursos, registrar_tarefas
 
@@ -39,7 +39,7 @@ async def _executar(config: Config) -> None:
     try:
         async with app.open_async():
             await app.run_worker_async(
-                queues=[FILA_EMAILS],
+                queues=[FILA_EMAILS, FILA_AGENDA],
                 name="neurothay-worker",
                 delete_jobs="successful",
                 additional_context={CHAVE_RECURSOS: recursos},

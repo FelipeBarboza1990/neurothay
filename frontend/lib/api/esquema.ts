@@ -997,7 +997,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Remarca horário, sala ou profissional (só agendamentos com status agendado) */
+        /**
+         * Remarca horário, sala ou profissional (só agendamentos com status agendado)
+         * @description Campos omitidos não mudam. Enviar só `inicio` desloca o `fim` mantendo a duração; `sala_id: null` tira a sala. Horário ocupado: 409 `conflito_agenda` com `conflitos`.
+         */
         patch: operations["remarcarAgendamento"];
         trace?: never;
     };
@@ -1921,6 +1924,14 @@ export interface components {
                 mensagem: string;
             }[];
             request_id?: components["schemas"]["Uuid"];
+            /** @description Só no 409 `conflito_agenda`: os agendamentos que ocupam o profissional ou a sala no horário pedido (sem nomes; o conflitante pode ser de criança fora da equipe de quem pediu). Intervalos `[inicio, fim)`: encostar no fim de outro não conflita. */
+            conflitos?: {
+                agendamento_id: components["schemas"]["Uuid"];
+                inicio: components["schemas"]["DataHora"];
+                fim: components["schemas"]["DataHora"];
+                /** @enum {string} */
+                motivo: "profissional_ocupado" | "sala_ocupada";
+            }[];
         };
         UrlAssinada: {
             /** Format: uri */
@@ -1985,13 +1996,14 @@ export interface components {
         };
         ClinicaEntrada: {
             nome?: string;
-            razao_social?: string;
-            cnpj?: string;
+            razao_social?: string | null;
+            /** @description Só a plataforma altera; `PATCH /clinica` com outro CNPJ devolve 422 */
+            cnpj?: string | null;
             /** @default America/Sao_Paulo */
             fuso_horario?: string;
-            encarregado_nome?: string;
+            encarregado_nome?: string | null;
             /** Format: email */
-            encarregado_email?: string;
+            encarregado_email?: string | null;
             /** @description Preferências da clínica (ex.: duração padrão da sessão, horário de funcionamento) */
             configuracoes?: {
                 duracao_sessao_padrao_min?: number;
@@ -2090,6 +2102,7 @@ export interface components {
             /** Format: date-time */
             revogado_em?: string | null;
         };
+        /** @description No cadastro (`POST`), `nome`, `email` e `profissao` são obrigatórios; no `PATCH`, só os campos enviados mudam. O e-mail é único entre os profissionais da clínica (409). */
         ProfissionalEntrada: {
             nome?: string;
             /** Format: email */
@@ -2123,9 +2136,11 @@ export interface components {
             dia_semana: number;
             hora_inicio: string;
             hora_fim: string;
-            sala_id?: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            sala_id?: string | null;
             vigente_de?: components["schemas"]["Data"];
-            vigente_ate?: components["schemas"]["Data"];
+            /** Format: date */
+            vigente_ate?: string | null;
         };
         Disponibilidade: components["schemas"]["DisponibilidadeEntrada"] & {
             id: components["schemas"]["Uuid"];
@@ -2432,7 +2447,8 @@ export interface components {
         AgendamentoEntrada: {
             crianca_id: components["schemas"]["Uuid"];
             profissional_id: components["schemas"]["Uuid"];
-            sala_id?: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            sala_id?: string | null;
             inicio: components["schemas"]["DataHora"];
             fim: components["schemas"]["DataHora"];
         };
@@ -2468,6 +2484,7 @@ export interface components {
             profissional_nome: string;
             profissao: components["schemas"]["Profissao"];
         };
+        /** @description Só a partir de `agendado` (senão 409 `conflito`). `realizado` e `falta` só depois do início do atendimento; presença não leva justificativa. */
         MudancaStatusAgendamento: {
             /** @enum {string} */
             status: "realizado" | "falta" | "cancelado";
@@ -2476,6 +2493,7 @@ export interface components {
             /** @description Obrigatória para cancelamento e falta justificada */
             justificativa?: string;
         };
+        /** @description `hora_inicio` e as datas no horário local da clínica; `data_inicio` hoje ou depois. As semanas contam a partir da semana (domingo a sábado) de `data_inicio`. As ocorrências são geradas até 12 semanas depois do início (o worker estende o horizonte todo dia). */
         SerieAgendamentoEntrada: {
             crianca_id: components["schemas"]["Uuid"];
             profissional_id: components["schemas"]["Uuid"];
@@ -2749,7 +2767,9 @@ export interface components {
             cancelamentos: number;
             /** @description Horas agendadas (agendado + realizado) dividido pelas horas disponíveis dos profissionais */
             ocupacao_agenda: number;
+            /** @description Crianças em atendimento (ativas, não arquivadas); com `profissional_id`, só as da equipe dele */
             pacientes_ativos: number;
+            /** @description Planos vigentes com `data_proxima_revisao` antes de hoje (contagem, sem conteúdo) */
             planos_revisao_vencida: number;
             por_profissional?: {
                 profissional_id?: components["schemas"]["Uuid"];
@@ -2764,10 +2784,10 @@ export interface components {
             /** @description Agendamentos passados sem sessão registrada ou com sessão em rascunho */
             sessoes_pendentes: components["schemas"]["Agendamento"][];
             planos_revisao_vencida: {
-                crianca_id?: components["schemas"]["Uuid"];
-                crianca_nome?: string;
-                plano_id?: components["schemas"]["Uuid"];
-                data_proxima_revisao?: components["schemas"]["Data"];
+                crianca_id: components["schemas"]["Uuid"];
+                crianca_nome: string;
+                plano_id: components["schemas"]["Uuid"];
+                data_proxima_revisao: components["schemas"]["Data"];
             }[];
         };
         EventoAuditoria: {
@@ -3895,6 +3915,7 @@ export interface operations {
                     "application/json": components["schemas"]["Profissional"];
                 };
             };
+            409: components["responses"]["Conflito"];
             "4XX": components["responses"]["Erro"];
         };
     };
@@ -3945,6 +3966,7 @@ export interface operations {
                     "application/json": components["schemas"]["Profissional"];
                 };
             };
+            409: components["responses"]["Conflito"];
             "4XX": components["responses"]["Erro"];
         };
     };
@@ -3997,6 +4019,7 @@ export interface operations {
                     "application/json": components["schemas"]["Disponibilidade"];
                 };
             };
+            409: components["responses"]["Conflito"];
             "4XX": components["responses"]["Erro"];
         };
     };

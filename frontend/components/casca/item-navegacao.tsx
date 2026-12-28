@@ -46,7 +46,9 @@ export function ItemNavegacao({ item, caminhoAtual, formato, aoSelecionar }: Pro
     );
   }
 
-  const ativo = item.href === caminhoAtual;
+  // Subpáginas marcam o item da seção (Configurações > Salas marca Configurações).
+  const ativo =
+    item.href === caminhoAtual || (item.href !== "/" && caminhoAtual.startsWith(`${item.href}/`));
   return (
     <Link
       href={item.href}

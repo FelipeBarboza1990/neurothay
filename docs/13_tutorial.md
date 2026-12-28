@@ -1,10 +1,16 @@
 # 13. Tutorial: como usar o NeuroThay
 
-Este guia mostra como ligar o NeuroThay no seu computador e usar tudo o que já está pronto: o login com verificação em duas etapas, os perfis de acesso, a gestão da equipe e das clínicas, e o cadastro da criança, com perfil, família, consentimentos e equipe. **Todos os dados são fictícios.**
+Este guia mostra como ligar o NeuroThay no seu computador e usar tudo o que já está pronto:
+- o login com verificação em duas etapas e os perfis de acesso;
+- a gestão da equipe e das clínicas;
+- o cadastro da criança, com perfil, família, consentimentos e equipe;
+- profissionais, agenda, dashboard da clínica e "Meu dia".
+
+**Todos os dados são fictícios.**
 
 > **Duas coisas diferentes com o mesmo nome:**
 > - O **protótipo online** (https://felipebarboza1990.github.io/neurothay/) mostra todas as telas planejadas, com dados de mentira e um login simulado. Serve para apresentar a ideia.
-> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 4). As telas que ainda não existem aparecem como "em breve".
+> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 5). As telas que ainda não existem aparecem como "em breve".
 
 ## 1. Ligar o sistema
 
@@ -134,6 +140,42 @@ Na tela de login, clique em **Esqueci minha senha** e informe o e-mail. O link d
 
 Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: quem tiver acesso direto ao banco não consegue lê-los. As telas mostram só os últimos dígitos do CPF.
 
+### 4.11 Profissionais (gestora)
+1. Entre como `renata@clinica-alfa.example` e clique em **Profissionais**.
+2. **Novo profissional:** informe a profissão, o conselho e o número de registro. Depois de salvar, o sistema oferece **Convidar para o sistema**.
+3. **Horários:** defina os dias e as faixas de atendimento de cada profissional. Recepção e gestora editam os de todos; o profissional, só os próprios.
+
+### 4.12 Agenda (recepção e gestora)
+1. Entre como `lia@clinica-alfa.example` e abra a **Agenda**. A semana aparece por **profissional** ou por **sala**. No celular, a visão abre por dia.
+2. **Novo agendamento:**
+   - **Avulso:** uma sessão única.
+   - **Série semanal:** a mesma sessão toda semana. O sistema cria 12 semanas à frente e lista as datas que ficaram de fora por conflito.
+3. **Conflito:** tente marcar uma sessão numa sala ou com um profissional já ocupados no mesmo horário. O sistema recusa e mostra qual horário está ocupado. Horários que só se encostam (uma sessão termina às 9h e outra começa às 9h) não são conflito.
+4. Clique numa sessão para:
+   - **registrar presença:** só depois do horário de início;
+   - **registrar falta:** justificada ou não; a justificada pede o motivo;
+   - **cancelar:** pede o motivo;
+   - **remarcar** a sessão;
+   - **encerrar a série:** cancela só as sessões futuras.
+5. Todos os horários aparecem no fuso da clínica, mesmo que o computador esteja em outro fuso.
+
+### 4.13 Agenda e "Meu dia" (profissional)
+1. Entre como `ana@clinica-alfa.example`. O **Meu dia** mostra:
+   - as sessões de hoje;
+   - os **registros pendentes**, ou seja, sessões realizadas que ainda não têm registro (o registro de sessão chega na etapa 6);
+   - os **planos com revisão vencida**.
+2. Na **Agenda**, o profissional vê a própria agenda e as crianças da sua equipe. Ele pode marcar sessões só para si e só com crianças da equipe, e não cria séries.
+
+### 4.14 Dashboard e configurações (gestora)
+1. **Dashboard** (tela inicial da gestora):
+   - mostra sessões realizadas, faltas, ocupação da agenda, pacientes ativos e planos com revisão vencida;
+   - o período e o profissional podem ser escolhidos;
+   - os gráficos têm o botão **Ver dados em tabela**.
+2. **Configurações:**
+   - **Dados da clínica:** encarregado de dados (LGPD), duração padrão da sessão e dias de funcionamento.
+   - **Salas.**
+   - **Termos.**
+
 ## 5. Regras de segurança que você vai perceber
 
 | Situação | O que acontece |
@@ -148,10 +190,10 @@ Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: 
 ## 6. O que ainda não existe
 
 Os itens marcados "em breve" chegam nas próximas etapas:
-- **Etapa 5:** cadastro e edição de profissionais, dashboard e agenda.
+- **Etapa 6:** registro de sessão, plano terapêutico, áreas e habilidades, e evolução.
 - **Envio de documentos:** termo assinado digitalizado, que libera o registro de consentimento pela equipe.
-- **Etapa 6:** plano terapêutico e evolução.
-- **Etapa 7:** portal dos pais e relatórios.
+- **Etapa 7:** portal dos pais (incluindo a agenda da criança) e relatórios.
+- **Controle financeiro:** fase 2.
 
 ## 7. Problemas comuns
 

@@ -11,10 +11,11 @@ from procrastinate import JobContext, RetryStrategy
 # Registra todas as tabelas no MetaData (as FKs compostas entre módulos precisam delas).
 import neurothay.modelos  # noqa: F401
 from neurothay.config import Config
+from neurothay.modulos.agenda import servico as agenda
 from neurothay.modulos.identidade import servico as identidade
 from neurothay.nucleo.banco import Engines
 from neurothay.nucleo.email import EnviadorEmail
-from neurothay.nucleo.fila import FILA_EMAILS
+from neurothay.nucleo.fila import FILA_AGENDA, FILA_EMAILS
 
 # Falha de SMTP: novas tentativas em 5 s, 25 s, 2 min, 10 min e 52 min.
 RETENTATIVAS_EMAIL = RetryStrategy(max_attempts=5, exponential_wait=5)
@@ -53,3 +54,13 @@ def registrar_tarefas(app: procrastinate.App) -> None:
         (enviar_email_redefinicao_senha, identidade.TAREFA_EMAIL_SENHA),
     ):
         app.task(name=nome, queue=FILA_EMAILS, retry=RETENTATIVAS_EMAIL, pass_context=True)(funcao)
+    # Uma vez por dia (3h30 no fuso das clínicas): materializa as próximas ocorrências das
+    # séries de agendamento (horizonte de 12 semanas, docs/06_banco_de_dados.md, seção 6.9).
+    tarefa_series = app.task(
+        name=agenda.TAREFA_ESTENDER_SERIES, queue=FILA_AGENDA, pass_context=True
+    )(estender_series)
+    app.periodic(cron="30 3 * * *", periodic_id="diaria", tzinfo="America/Sao_Paulo")(tarefa_series)
+
+
+async def estender_series(contexto: JobContext, timestamp: int) -> None:
+    await agenda.estender_series_das_clinicas(_recursos(contexto).engines)

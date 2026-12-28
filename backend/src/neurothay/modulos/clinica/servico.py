@@ -1,6 +1,7 @@
-"""Painel do operador da plataforma: criar clínicas (com o convite do primeiro gestor) e
-alterar o status delas. Roda com o papel ``neurothay_plataforma``, que não tem acesso a
-nenhuma tabela clínica (teste 14 de ``docs/06_banco_de_dados.md``).
+"""Clínica: dados e salas da clínica do contexto, termos de consentimento e o painel do
+operador da plataforma (criar clínicas, com o convite do primeiro gestor, e alterar o status
+delas). O painel roda com o papel ``neurothay_plataforma``, que não tem acesso a nenhuma
+tabela clínica (teste 14 de ``docs/06_banco_de_dados.md``).
 
 Os eventos de auditoria do operador ficam sem ``clinica_id`` (a política da plataforma só lê
 os eventos sem clínica); a clínica afetada vai em ``recurso_id``.
@@ -11,23 +12,29 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from neurothay.modulos.clinica.esquemas import (
     Clinica,
+    ClinicaAtualizacao,
     CriarClinicaEntrada,
+    ListaSalas,
     ListaTermos,
     PaginaClinicas,
+    Sala,
+    SalaAtualizacao,
+    SalaEntrada,
     Termo,
     TermoEntrada,
 )
 from neurothay.modulos.clinica.modelos import Clinica as ClinicaModelo
+from neurothay.modulos.clinica.modelos import Sala as SalaModelo
 from neurothay.modulos.clinica.modelos import TermoConsentimento
 from neurothay.modulos.identidade import servico as identidade
-from neurothay.nucleo.autorizacao import Contexto
-from neurothay.nucleo.erros import ErroAplicacao
+from neurothay.nucleo.autorizacao import RESPONSAVEL, Contexto
+from neurothay.nucleo.erros import ErroAplicacao, erro_campo
 from neurothay.nucleo.paginacao import Cursores, Paginacao
 
 
@@ -200,3 +207,101 @@ async def termos_por_id(sessao: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.
         return {}
     termos = await sessao.scalars(select(TermoConsentimento).where(TermoConsentimento.id.in_(ids)))
     return {t.id: TermoVigente(t.id, t.finalidade, t.versao) for t in termos}
+
+
+# ---- Dados da clínica do contexto e salas ----
+
+
+async def obter_clinica(ctx: Contexto) -> Clinica:
+    """A clínica do contexto. O responsável recebe só nome, fuso e contato do encarregado."""
+    clinica = await ctx.sessao.get(ClinicaModelo, ctx.clinica)
+    if clinica is None:  # pragma: no cover - o vínculo ativo garante a clínica
+        raise ErroAplicacao(404)
+    dados = _clinica(clinica)
+    if ctx.perfil == RESPONSAVEL:
+        dados = dados.model_copy(update={"razao_social": None, "cnpj": None, "configuracoes": {}})
+    return dados
+
+
+async def atualizar_clinica(ctx: Contexto, entrada: ClinicaAtualizacao) -> Clinica:
+    clinica = await ctx.sessao.scalar(
+        select(ClinicaModelo).where(ClinicaModelo.id == ctx.clinica).with_for_update()
+    )
+    if clinica is None:  # pragma: no cover - o vínculo ativo garante a clínica
+        raise ErroAplicacao(404)
+    enviados = entrada.model_dump(exclude_unset=True)
+    # O CNPJ identifica a clínica cliente: só a plataforma altera (o papel da API nem tem
+    # UPDATE nessa coluna).
+    if "cnpj" in enviados and enviados.pop("cnpj") != clinica.cnpj:
+        raise erro_campo("cnpj", "O CNPJ só pode ser alterado pela plataforma.")
+    if "nome" in enviados and enviados["nome"] is None:
+        raise erro_campo("nome", "O nome da clínica é obrigatório.")
+    if "fuso_horario" in enviados and enviados["fuso_horario"] is None:
+        raise erro_campo("fuso_horario", "O fuso horário é obrigatório.")
+    if "configuracoes" in enviados:
+        enviados["configuracoes"] = (
+            entrada.configuracoes.model_dump(exclude_none=True) if entrada.configuracoes else {}
+        )
+    alterados = sorted(
+        campo for campo, valor in enviados.items() if getattr(clinica, campo) != valor
+    )
+    for campo in alterados:
+        setattr(clinica, campo, enviados[campo])
+    if alterados:
+        await ctx.sessao.flush()
+        await ctx.sessao.refresh(clinica)
+        await ctx.auditar(
+            recurso_tipo="clinica", recurso_id=clinica.id, detalhes={"campos": alterados}
+        )
+    return _clinica(clinica)
+
+
+def _sala(s: SalaModelo) -> Sala:
+    return Sala(id=s.id, nome=s.nome, ativa=s.ativa)
+
+
+async def listar_salas(ctx: Contexto) -> ListaSalas:
+    salas = await ctx.sessao.scalars(
+        select(SalaModelo).order_by(SalaModelo.ativa.desc(), func.lower(SalaModelo.nome))
+    )
+    return ListaSalas(dados=[_sala(s) for s in salas])
+
+
+_SALA_DUPLICADA = "Já existe uma sala com este nome."
+
+
+async def _gravar_sala(ctx: Contexto, sala: SalaModelo) -> None:
+    ctx.sessao.add(sala)
+    try:
+        async with ctx.sessao.begin_nested():
+            await ctx.sessao.flush()
+    except IntegrityError as exc:
+        raise ErroAplicacao(409, detalhe=_SALA_DUPLICADA) from exc
+
+
+async def criar_sala(ctx: Contexto, entrada: SalaEntrada) -> Sala:
+    sala = SalaModelo(
+        id=uuid.uuid4(), clinica_id=ctx.clinica, nome=entrada.nome, ativa=entrada.ativa
+    )
+    await _gravar_sala(ctx, sala)
+    await ctx.auditar(recurso_tipo="sala", recurso_id=sala.id)
+    return _sala(sala)
+
+
+async def atualizar_sala(ctx: Contexto, sala_id: uuid.UUID, entrada: SalaAtualizacao) -> Sala:
+    sala = await ctx.sessao.scalar(
+        select(SalaModelo).where(SalaModelo.id == sala_id).with_for_update()
+    )
+    if sala is None:
+        raise ErroAplicacao(404)
+    enviados = entrada.model_dump(exclude_unset=True)
+    for campo in ("nome", "ativa"):
+        if campo in enviados and enviados[campo] is None:
+            raise erro_campo(campo, "Campo obrigatório.")
+    alterados = sorted(campo for campo, valor in enviados.items() if getattr(sala, campo) != valor)
+    for campo in alterados:
+        setattr(sala, campo, enviados[campo])
+    if alterados:
+        await _gravar_sala(ctx, sala)
+        await ctx.auditar(recurso_tipo="sala", recurso_id=sala.id, detalhes={"campos": alterados})
+    return _sala(sala)

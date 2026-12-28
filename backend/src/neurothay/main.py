@@ -15,7 +15,9 @@ from fastapi.middleware.cors import CORSMiddleware
 import neurothay.modelos  # noqa: F401
 from neurothay import __version__
 from neurothay.config import Config
-from neurothay.modulos.clinica.router import router_plataforma, router_termos
+from neurothay.modulos.agenda.painel import router_painel
+from neurothay.modulos.agenda.router import router_agenda
+from neurothay.modulos.clinica.router import router_clinica, router_plataforma, router_termos
 from neurothay.modulos.identidade.router import router_auth, router_equipe
 from neurothay.modulos.identidade.servico import Identidade
 from neurothay.modulos.pessoas.criancas import router_criancas
@@ -40,12 +42,15 @@ ROUTERS = (
     router_auth,
     router_plataforma,
     router_equipe,
+    router_clinica,
     router_termos,
     router_profissionais,
     router_criancas,
     router_equipe_crianca,
     router_familia,
     router_perfil,
+    router_agenda,
+    router_painel,
 )
 
 
@@ -117,7 +122,7 @@ def criar_app(config: Config | None = None, *, limite: BackendLimite | None = No
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "If-Match"],
-        expose_headers=["ETag", "Location", "Retry-After", "X-Request-ID"],
+        expose_headers=["ETag", "Idempotent-Replayed", "Location", "Retry-After", "X-Request-ID"],
         max_age=600,
     )
     app.add_middleware(

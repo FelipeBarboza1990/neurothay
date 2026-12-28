@@ -1,6 +1,8 @@
 import type { Esquemas } from "@/lib/api/tipos";
 
 type ErroDeCampo = NonNullable<Esquemas["Problema"]["erros"]>[number];
+/** Agendamento que ocupa o horário pedido (extensão `conflitos` do 409 `conflito_agenda`). */
+export type ConflitoAgenda = NonNullable<Esquemas["Problema"]["conflitos"]>[number];
 
 /** Códigos que o frontend sabe derivar só do status, quando a resposta não traz problem+json. */
 const CODIGO_POR_STATUS: Record<number, string> = {
@@ -25,6 +27,7 @@ export class ErroApi extends Error {
   readonly titulo: string;
   readonly detalhe: string | undefined;
   readonly erros: readonly ErroDeCampo[];
+  readonly conflitos: readonly ConflitoAgenda[];
   readonly requestId: string | undefined;
   /** Segundos de espera indicados em `Retry-After` (respostas 429). */
   readonly tentarEmSegundos: number | undefined;
@@ -35,6 +38,7 @@ export class ErroApi extends Error {
     titulo: string;
     detalhe?: string;
     erros?: readonly ErroDeCampo[];
+    conflitos?: readonly ConflitoAgenda[];
     requestId?: string;
     tentarEmSegundos?: number;
   }) {
@@ -44,6 +48,7 @@ export class ErroApi extends Error {
     this.titulo = dados.titulo;
     this.detalhe = dados.detalhe;
     this.erros = dados.erros ?? [];
+    this.conflitos = dados.conflitos ?? [];
     this.requestId = dados.requestId;
     this.tentarEmSegundos = dados.tentarEmSegundos;
   }
@@ -68,6 +73,20 @@ function lerErrosDeCampo(valor: unknown): ErroDeCampo[] {
     const campo = "campo" in item ? texto(item.campo) : undefined;
     const mensagem = "mensagem" in item ? texto(item.mensagem) : undefined;
     return campo !== undefined && mensagem !== undefined ? [{ campo, mensagem }] : [];
+  });
+}
+
+function lerConflitos(valor: unknown): ConflitoAgenda[] {
+  if (!Array.isArray(valor)) return [];
+  return valor.flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null) return [];
+    const { agendamento_id, inicio, fim, motivo } = item as Record<string, unknown>;
+    const id = texto(agendamento_id);
+    const de = texto(inicio);
+    const ate = texto(fim);
+    if (!id || !de || !ate) return [];
+    if (motivo !== "profissional_ocupado" && motivo !== "sala_ocupada") return [];
+    return [{ agendamento_id: id, inicio: de, fim: ate, motivo }];
   });
 }
 
@@ -98,6 +117,7 @@ export async function lerProblema(resposta: Response): Promise<ErroApi> {
     titulo: texto(corpo.title) ?? (resposta.statusText || "Erro"),
     detalhe: texto(corpo.detail),
     erros: lerErrosDeCampo(corpo.erros),
+    conflitos: lerConflitos(corpo.conflitos),
     requestId: texto(corpo.request_id),
     tentarEmSegundos: lerTentarEm(resposta),
   });
@@ -110,6 +130,7 @@ const MENSAGENS: Record<string, string> = {
   sem_permissao: "Seu perfil não tem permissão para esta ação.",
   clinica_suspensa: "O acesso a esta clínica está suspenso. Fale com a gestão da clínica.",
   nao_encontrado: "Não encontramos o que você procurou.",
+  conflito_agenda: "O horário escolhido já está ocupado.",
   conflito: "Esta ação conflita com o estado atual. Atualize a página e tente de novo.",
   validacao: "Confira os campos destacados.",
   precondicao_falhou:

@@ -22,7 +22,9 @@ Como grava:
 em ``docs/12_ambiente_local.md``.
 
 Determinística (UUIDv5 a partir de nomes fixos, datas fixas) e idempotente: a clínica cujos
-dados já existem é pulada inteira, e cada clínica é gravada em uma única transação.
+dados já existem é pulada inteira, e cada clínica é gravada em uma única transação. A única
+exceção é a agenda relativa à data da carga (:func:`_carregar_agenda_relativa`: semana passada,
+atual e próxima), completada a cada execução com ``ON CONFLICT DO NOTHING``.
 """
 
 import base64
@@ -33,6 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -85,6 +88,7 @@ from neurothay.nucleo.modelos import ChaveIdempotencia
 from neurothay.nucleo.seguranca import CifraTotp, Senhas
 
 _ESPACO = uuid.UUID("6f1d3c2a-5b4e-4f00-9a7c-000000005eed")
+FUSO_CLINICAS = "America/Sao_Paulo"
 _FUSO = timezone(timedelta(hours=-3))  # America/Sao_Paulo, sem horário de verão desde 2019
 # Marcador das colunas *_cifrado gravadas por versões antigas da carga (texto legível): a
 # carga troca esses valores pelo texto cifrado ao rodar de novo num banco antigo.
@@ -1227,6 +1231,7 @@ async def carregar(
     senhas: Senhas | None = None,
     cifra: CifraTotp | None = None,
     campos: CifraCampos | None = None,
+    hoje: date | None = None,
 ) -> dict[str, bool]:
     """Carrega as duas clínicas; devolve, por clínica, se ela foi gravada agora.
 
@@ -1255,6 +1260,9 @@ async def carregar(
                 await _carregar_clinica(sessao, c, Cifrador(campos, cid))
             await _carregar_recepcao(sessao, c)
             await _carregar_multiclinica(sessao, c)
+            await _carregar_agenda_relativa(
+                sessao, c, hoje or datetime.now(ZoneInfo(FUSO_CLINICAS)).date()
+            )
             gravadas[c.nome] = existe is None
     await _migrar_marcadores(engine_admin, campos)
     return gravadas
@@ -1279,3 +1287,254 @@ async def _migrar_marcadores(engine_admin: AsyncEngine, campos: CifraCampos) -> 
                     text(f"UPDATE neurothay.{tabela} SET {coluna} = :valor WHERE id = :id"),  # noqa: S608
                     {"valor": cifrado, "id": linha.id},
                 )
+
+
+# ---- Agenda relativa à data da carga (dashboard e "Meu dia" com dados em qualquer data) ----
+
+# Horários dos atendimentos avulsos da grade (10h e 14h ficam para a agenda fixa acima; 16h,
+# para a série semanal relativa). Sábado só tem a manhã.
+_HORAS_GRADE = (8, 9, 11, 15)
+_DURACAO_GRADE = timedelta(minutes=50)
+# Uma sala por profissional (na ordem de ClinicaSeed.profissionais): a grade nunca disputa sala.
+_SALAS_EXTRAS = (("3", "Sala 3"), ("4", "Sala 4 (integração sensorial)"))
+_SALA_DO_PROFISSIONAL = ("2", "1", "3", "4")
+_SEM_SESSAO_DIAS = 2  # realizados dos últimos 2 dias ficam sem sessão: pendências do Meu dia
+
+
+def _status_grade(dia: date, hoje: date, semente: int) -> tuple[str, bool | None, str | None]:
+    """Status determinístico de um atendimento da grade: (status, falta_justificada,
+    justificativa). Hoje e futuro: agendado."""
+    if dia >= hoje:
+        return "agendado", None, None
+    sorteio = (semente + dia.toordinal()) % 10
+    if sorteio == 0:
+        return "falta", True, "Criança com virose (fictício)."
+    if sorteio == 1:
+        return "falta", False, None
+    if sorteio == 2:
+        return "cancelado", None, "Responsável pediu para remarcar (fictício)."
+    return "realizado", None, None
+
+
+def _agendamento_grade(
+    id_: uuid.UUID,
+    cid: uuid.UUID,
+    crianca: uuid.UUID,
+    profissional: uuid.UUID,
+    sala: uuid.UUID,
+    inicio: datetime,
+    duracao: timedelta,
+    hoje: date,
+    semente: int,
+    criado_por: uuid.UUID,
+    serie: uuid.UUID | None = None,
+) -> dict[str, object]:
+    status, justificada, justificativa = _status_grade(inicio.date(), hoje, semente)
+    fim = inicio + duracao
+    return {
+        "id": id_,
+        "clinica_id": cid,
+        "crianca_id": crianca,
+        "profissional_id": profissional,
+        "sala_id": sala,
+        "serie_id": serie,
+        "inicio": inicio,
+        "fim": fim,
+        "status": status,
+        "falta_justificada": justificada,
+        "justificativa": justificativa,
+        "status_alterado_em": None if status == "agendado" else fim,
+        "status_alterado_por_usuario_id": None if status == "agendado" else criado_por,
+        "criado_por_usuario_id": criado_por,
+    }
+
+
+async def _carregar_agenda_relativa(sessao: AsyncSession, c: ClinicaSeed, hoje: date) -> None:
+    """Salas extras, disponibilidade de cada profissional, plano com revisão vencida e uma
+    agenda de três semanas (a passada, a atual e a próxima) em volta de ``hoje``.
+
+    Determinística por data: o mesmo ``hoje`` gera as mesmas linhas (ids UUIDv5 da data e do
+    horário), e ``ON CONFLICT DO NOTHING`` deixa rodar de novo; outro dia acrescenta as datas
+    novas sem mexer nas que já existem (o status gravado na primeira carga fica).
+    """
+    cid = id_seed(c.chave, "clinica")
+
+    def i(*partes: str) -> uuid.UUID:
+        return id_seed(c.chave, *partes)
+
+    gestor_u = i("usuario", c.gestor.chave)
+    recepcao_u = i("usuario", c.recepcao.chave)
+    profissionais = [i("profissional", p.chave) for p in c.profissionais]
+    salas = [i("sala", chave) for chave in _SALA_DO_PROFISSIONAL[: len(profissionais)]]
+    criancas = [i("crianca", k.chave) for k in c.criancas]
+
+    await sessao.execute(
+        insert(Sala)
+        .values(
+            [
+                {"id": i("sala", chave), "clinica_id": cid, "nome": nome}
+                for chave, nome in _SALAS_EXTRAS
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+    # Manhã (8h-12h) de segunda a sábado e tarde (13h-18h) de segunda a sexta. A terça à tarde
+    # do primeiro profissional já existe na carga fixa.
+    faixas: list[dict[str, object]] = []
+    for k, (p, sala) in enumerate(zip(profissionais, salas, strict=True)):
+        for dow in range(1, 7):
+            turnos = [("manha", time(8), time(12))]
+            if dow <= 5 and not (k == 0 and dow == 2):
+                turnos.append(("tarde", time(13), time(18)))
+            faixas.extend(
+                {
+                    "id": i("disponibilidade", c.profissionais[k].chave, str(dow), turno),
+                    "clinica_id": cid,
+                    "profissional_id": p,
+                    "dia_semana": dow,
+                    "hora_inicio": inicio,
+                    "hora_fim": fim,
+                    "sala_id": sala,
+                    "vigente_de": date(2026, 6, 1),
+                }
+                for turno, inicio, fim in turnos
+            )
+    await sessao.execute(insert(Disponibilidade).values(faixas).on_conflict_do_nothing())
+
+    # Plano vigente da segunda criança com a revisão vencida (aparece no dashboard e no Meu dia
+    # do primeiro profissional, que está na equipe dela).
+    await sessao.execute(
+        insert(PlanoTerapeutico)
+        .values(
+            id=i("plano", "revisao-vencida"),
+            clinica_id=cid,
+            crianca_id=criancas[1],
+            versao=1,
+            status="vigente",
+            vigente_desde=date(2026, 6, 1),
+            data_proxima_revisao=date(2026, 12, 1),
+            revisado_por_profissional_id=profissionais[0],
+            revisado_em=_instante(date(2026, 6, 1), 9),
+            criado_por_usuario_id=gestor_u,
+        )
+        .on_conflict_do_nothing()
+    )
+
+    segunda = hoje - timedelta(days=hoje.weekday())
+    dias = [
+        segunda + timedelta(days=n)
+        for n in range(-7, 14)
+        if (segunda + timedelta(days=n)).weekday() < 6
+    ]
+    # Quadrado latino: hora = (criança + profissional + dia da semana) mod 4, então ninguém
+    # tem dois atendimentos no mesmo horário. Só pares da equipe (a primeira criança tem todos
+    # os profissionais; as demais, só o primeiro) e só em metade dos dias.
+    linhas = []
+    for dia in dias:
+        wd = dia.weekday()
+        for j, crianca in enumerate(criancas):
+            for k, profissional in enumerate(profissionais):
+                if (j > 0 and k > 0) or (wd + j + k) % 2:
+                    continue
+                hora = _HORAS_GRADE[(j + k + wd) % 4]
+                if wd == 5 and hora > 12:
+                    continue
+                linhas.append(
+                    _agendamento_grade(
+                        i("agenda", dia.isoformat(), str(j), str(k)),
+                        cid,
+                        crianca,
+                        profissional,
+                        salas[k],
+                        _instante(dia, hora),
+                        _DURACAO_GRADE,
+                        hoje,
+                        j * 3 + k,
+                        recepcao_u,
+                    )
+                )
+
+    # Série semanal (segunda e quarta às 16h) da primeira criança com o terceiro profissional,
+    # materializada até o fim da próxima semana; uma carga em outra semana estende o horizonte.
+    serie_id = i("serie", "semanal")
+    ate = segunda + timedelta(days=13)
+    serie = await sessao.get(SerieAgendamento, serie_id)
+    if serie is None:
+        serie = SerieAgendamento(
+            id=serie_id,
+            clinica_id=cid,
+            crianca_id=criancas[0],
+            profissional_id=profissionais[2],
+            sala_id=salas[2],
+            dias_semana=[1, 3],
+            hora_inicio=time(16),
+            duracao_minutos=50,
+            data_inicio=segunda - timedelta(days=14),
+            gerada_ate=ate,
+            criado_por_usuario_id=recepcao_u,
+        )
+        await _gravar(sessao, serie)
+        inicio_serie = serie.data_inicio
+    else:
+        inicio_serie = (serie.gerada_ate or serie.data_inicio) + timedelta(days=1)
+        serie.gerada_ate = max(serie.gerada_ate or ate, ate)
+    dia = inicio_serie
+    while dia <= ate:
+        if dia.weekday() in {0, 2}:
+            linhas.append(
+                _agendamento_grade(
+                    i("serie-semanal", dia.isoformat()),
+                    cid,
+                    criancas[0],
+                    profissionais[2],
+                    salas[2],
+                    _instante(dia, 16),
+                    timedelta(minutes=50),
+                    hoje,
+                    7,
+                    recepcao_u,
+                    serie_id,
+                )
+            )
+        dia += timedelta(days=1)
+    await sessao.flush()
+    await sessao.execute(insert(Agendamento).values(linhas).on_conflict_do_nothing())
+
+    # Sessão finalizada para os realizados até 2 dias atrás; os mais recentes ficam pendentes.
+    limite = _instante(hoje - timedelta(days=_SEM_SESSAO_DIAS), 0)
+    realizados = (
+        await sessao.execute(
+            select(
+                Agendamento.id,
+                Agendamento.crianca_id,
+                Agendamento.profissional_id,
+                Agendamento.inicio,
+                Agendamento.fim,
+            ).where(
+                Agendamento.id.in_([linha["id"] for linha in linhas]),
+                Agendamento.status == "realizado",
+                Agendamento.inicio < limite,
+            )
+        )
+    ).all()
+    if realizados:
+        await sessao.execute(
+            insert(Sessao)
+            .values(
+                [
+                    {
+                        "id": id_seed(c.chave, "sessao", "agenda", str(a.id)),
+                        "clinica_id": cid,
+                        "agendamento_id": a.id,
+                        "crianca_id": a.crianca_id,
+                        "profissional_id": a.profissional_id,
+                        "realizada_em": a.inicio,
+                        "atividades": ["atividade fictícia da grade"],
+                        "status": "finalizada",
+                        "finalizada_em": a.fim,
+                    }
+                    for a in realizados
+                ]
+            )
+            .on_conflict_do_nothing()
+        )
