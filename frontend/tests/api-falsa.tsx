@@ -22,6 +22,7 @@ export type Chamada = {
   corpo: unknown;
   autorizacao: string | null;
   credenciais: RequestCredentials | undefined;
+  ifMatch: string | null;
 };
 
 type Resposta = { status: number; corpo?: unknown; cabecalhos?: Record<string, string> };
@@ -60,6 +61,7 @@ export function criarApiFalsa(rotas: Record<string, Rota | Resposta>) {
       corpo: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
       autorizacao: cabecalhos.get("authorization"),
       credenciais: init?.credentials,
+      ifMatch: cabecalhos.get("if-match"),
     };
     chamadas.push(chamada);
     const rota = rotas[`${chamada.metodo} ${chamada.caminho}`];

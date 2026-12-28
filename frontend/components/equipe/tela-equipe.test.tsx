@@ -112,20 +112,21 @@ describe("TelaEquipe", () => {
     );
   });
 
-  it("convite de profissional exige o identificador do cadastro e entra nos pendentes", async () => {
+  it("sem a lista de profissionais, o convite pede o identificador do cadastro e entra nos pendentes", async () => {
     const usuario = userEvent.setup();
     const { api } = renderizar({
       "POST /convites": ({ corpo }) =>
         json({ id: "c2", expira_em: FUTURO, ...(corpo as object) }, 201),
     });
     await screen.findByRole("table", { name: "Convites pendentes" });
+    await screen.findByLabelText("Identificador do cadastro do profissional");
 
     await usuario.type(screen.getByLabelText("E-mail"), "ana@x.example");
     expect(screen.getByLabelText("Perfil")).toHaveValue("profissional");
     await usuario.click(screen.getByRole("button", { name: "Enviar convite" }));
     expect(
       screen.getByLabelText("Identificador do cadastro do profissional"),
-    ).toHaveAccessibleDescription(expect.stringContaining("Informe o identificador do cadastro."));
+    ).toHaveAccessibleDescription(expect.stringContaining("Escolha o profissional."));
     expect(api.doCaminho("POST", "/convites")).toHaveLength(0);
 
     await usuario.type(
@@ -141,6 +142,63 @@ describe("TelaEquipe", () => {
     });
     const pendentes = screen.getByRole("table", { name: "Convites pendentes" });
     expect(within(pendentes).getByText("ana@x.example")).toBeInTheDocument();
+  });
+
+  it("convite de profissional: escolhe na lista pesquisável (nome, profissão e conselho)", async () => {
+    const usuario = userEvent.setup();
+    const profissional = (id: string, nome: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      nome,
+      email: `${nome.split(" ")[0]?.toLowerCase()}@x.example`,
+      profissao: "fonoaudiologia",
+      status: "ativo",
+      conta_ativa: false,
+      ...extra,
+    });
+    const { api, container } = renderizar({
+      "GET /profissionais": ({ url }) =>
+        url.searchParams.get("cursor") === "p2"
+          ? json({
+              dados: [
+                profissional("b0000000-0000-4000-8000-00000000b0b0", "Bruno Lima", {
+                  profissao: "terapia_ocupacional",
+                }),
+              ],
+              paginacao: { proximo_cursor: null },
+            })
+          : json({
+              dados: [
+                profissional(PROFISSIONAL_ID, "Ana Souza", {
+                  conselho_sigla: "CRFa",
+                  conselho_numero: "2-12345",
+                  conselho_uf: "SP",
+                }),
+              ],
+              paginacao: { proximo_cursor: "p2" },
+            }),
+      "POST /convites": ({ corpo }) =>
+        json({ id: "c3", expira_em: FUTURO, ...(corpo as object) }, 201),
+    });
+    const escolha = await screen.findByLabelText("Profissional");
+    await waitFor(() => expect(within(escolha).getAllByRole("option")).toHaveLength(3));
+    expect(api.doCaminho("GET", "/profissionais")[0]?.url.searchParams.get("status")).toBe("ativo");
+    await usuario.type(screen.getByLabelText("Buscar profissional"), "crfa 2-123");
+    expect(
+      within(escolha)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Selecione", "Ana Souza · Fonoaudiologia · CRFa 2-12345/SP"]);
+    expect(await violacoesAxe(container)).toEqual([]);
+    await usuario.selectOptions(escolha, PROFISSIONAL_ID);
+    await usuario.type(screen.getByLabelText("E-mail"), "ana@x.example");
+    await usuario.click(screen.getByRole("button", { name: "Enviar convite" }));
+    expect(await screen.findByText(/Convite enviado para ana@x.example/)).toBeInTheDocument();
+    expect(api.doCaminho("POST", "/convites")[0]?.corpo).toEqual({
+      email: "ana@x.example",
+      perfil: "profissional",
+      profissional_id: PROFISSIONAL_ID,
+    });
+    expect(screen.getByLabelText("Profissional")).toHaveValue("");
   });
 
   it("convite de gestor não pede cadastro; erros da API vão para o campo", async () => {

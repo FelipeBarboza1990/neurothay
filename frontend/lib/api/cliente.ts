@@ -28,6 +28,7 @@ type OpcoesBrutas = {
   consulta?: Record<string, string | number | undefined>;
   corpo?: unknown;
   signal?: AbortSignal;
+  versao?: string;
 };
 
 /**
@@ -112,6 +113,30 @@ export class ClienteApi {
     return this.#chamar<C, "patch">("patch", caminho, opcoes);
   }
 
+  put<C extends CaminhoCom<"put">>(caminho: C, ...[opcoes]: ArgsChamada<Operacao<C, "put">>) {
+    return this.#chamar<C, "put">("put", caminho, opcoes);
+  }
+
+  delete<C extends CaminhoCom<"delete">>(
+    caminho: C,
+    ...[opcoes]: ArgsChamada<Operacao<C, "delete">>
+  ) {
+    return this.#chamar<C, "delete">("delete", caminho, opcoes);
+  }
+
+  /**
+   * Como `get`/`patch`/`put`, mas devolve também o `ETag` da resposta (versão do recurso),
+   * para mandar de volta em `versao` (`If-Match`) na próxima edição.
+   */
+  async comVersao<M extends Metodo, C extends CaminhoCom<M>>(
+    metodo: M,
+    caminho: C,
+    opcoes: OpcoesChamada<Operacao<C, M>>,
+  ): Promise<{ dados: RespostaDe<Operacao<C, M>>; versao: string | undefined }> {
+    const resposta = await this.#enviar(metodo, caminho, opcoes, true, true);
+    return resposta as { dados: RespostaDe<Operacao<C, M>>; versao: string | undefined };
+  }
+
   async #chamar<C extends keyof paths, M extends Metodo>(
     metodo: M,
     caminho: C,
@@ -125,6 +150,7 @@ export class ClienteApi {
     caminho: string,
     opcoes: OpcoesBrutas,
     podeRenovar: boolean,
+    comVersao = false,
   ): Promise<unknown> {
     const tokenEnviado = this.#token;
     const resposta = await this.#requisicao(metodo, caminho, opcoes, tokenEnviado);
@@ -136,17 +162,17 @@ export class ClienteApi {
       // Outra chamada pode já ter renovado enquanto esta esperava.
       const novo = this.#token !== tokenEnviado ? this.#token : await this.renovar();
       if (!novo) throw problema;
-      return this.#enviar(metodo, caminho, opcoes, false);
+      return this.#enviar(metodo, caminho, opcoes, false, comVersao);
     }
     if (!resposta.ok) throw await lerProblema(resposta);
-    if (resposta.status === 204) return undefined;
-    return resposta.json();
+    const dados: unknown = resposta.status === 204 ? undefined : await resposta.json();
+    return comVersao ? { dados, versao: resposta.headers.get("etag") ?? undefined } : dados;
   }
 
   async #requisicao(
     metodo: Metodo,
     caminho: string,
-    { caminho: parametros, consulta, corpo, signal }: OpcoesBrutas,
+    { caminho: parametros, consulta, corpo, signal, versao }: OpcoesBrutas,
     token: string | null,
   ): Promise<Response> {
     const trecho = caminho.replace(/\{(\w+)\}/g, (_, nome: string) =>
@@ -161,6 +187,7 @@ export class ClienteApi {
     };
     if (corpo !== undefined) cabecalhos["content-type"] = "application/json";
     if (token) cabecalhos.authorization = `Bearer ${token}`;
+    if (versao) cabecalhos["if-match"] = versao;
 
     try {
       return await this.#fetch(url, {

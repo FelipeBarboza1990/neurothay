@@ -553,7 +553,7 @@ export interface paths {
         };
         /**
          * Lista crianças
-         * @description Para o perfil Profissional, devolve só as crianças da sua equipe.
+         * @description Para o perfil Profissional, devolve só as crianças da sua equipe. Crianças arquivadas não entram na lista.
          */
         get: operations["listarCriancas"];
         put?: never;
@@ -2256,7 +2256,7 @@ export interface components {
         };
         PerfilClinicoEntrada: {
             nivel_suporte?: number | null;
-            nivel_suporte_fonte?: components["schemas"]["FonteInformacao"];
+            nivel_suporte_fonte?: components["schemas"]["FonteInformacao"] | null;
             /** @enum {string|null} */
             comunicacao_tipo?: "verbal" | "nao_verbal" | null;
             comunicacao_descricao?: string | null;
@@ -2267,7 +2267,7 @@ export interface components {
              *     ]
              */
             recursos_comunicacao?: string[];
-            historico_desenvolvimento?: components["schemas"]["HistoricoDesenvolvimento"];
+            historico_desenvolvimento?: components["schemas"]["HistoricoDesenvolvimento"] | null;
         };
         /** @description Documento livre e estruturado da anamnese; validado pela API e guardado cifrado. */
         HistoricoDesenvolvimento: {
@@ -2334,12 +2334,16 @@ export interface components {
             comunicacao_tipo?: string | null;
             comunicacao_descricao?: string | null;
             recursos_comunicacao?: string[];
-            historico_desenvolvimento?: components["schemas"]["HistoricoDesenvolvimento"];
+            historico_desenvolvimento?: components["schemas"]["HistoricoDesenvolvimento"] | null;
             diagnosticos: components["schemas"]["Diagnostico"][];
             sensibilidades: components["schemas"]["ItemPerfil"][];
             interesses: components["schemas"]["ItemPerfil"][];
             necessidades_adaptacao: components["schemas"]["ItemPerfil"][];
-            atualizado_em?: components["schemas"]["DataHora"];
+            /**
+             * Format: date-time
+             * @description Nulo enquanto o perfil não foi salvo
+             */
+            atualizado_em?: string | null;
         };
         PlanoResumo: {
             id: components["schemas"]["Uuid"];
@@ -4090,6 +4094,7 @@ export interface operations {
             /** @description Criança */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4120,6 +4125,7 @@ export interface operations {
             /** @description Atualizada */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4430,6 +4436,7 @@ export interface operations {
                     "application/json": components["schemas"]["Consentimento"];
                 };
             };
+            409: components["responses"]["Conflito"];
             "4XX": components["responses"]["Erro"];
         };
     };
@@ -4478,6 +4485,7 @@ export interface operations {
             /** @description Salvo */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {

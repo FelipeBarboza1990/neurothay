@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { SelecaoProfissional, UUID } from "@/components/equipe/selecao-profissional";
 import { Aviso } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
 import { Campo } from "@/components/ui/campo";
@@ -20,8 +21,6 @@ const FORMATO_DATA = new Intl.DateTimeFormat("pt-BR", {
   timeStyle: "short",
   timeZone: "America/Sao_Paulo",
 });
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SITUACAO_VINCULO: Record<
   Vinculo["status"],
@@ -82,6 +81,8 @@ function FormularioConvidar({ aoConvidar }: { aoConvidar: (convite: Convite) => 
   const [erroEnvio, setErroEnvio] = useState<string>();
   const [sucesso, setSucesso] = useState<string>();
   const [enviando, setEnviando] = useState(false);
+  // Recria a escolha de profissional depois de cada convite (o formulário volta ao início).
+  const [convitesEnviados, setConvitesEnviados] = useState(0);
   const campoCadastro =
     perfil === "profissional"
       ? "profissional_id"
@@ -104,7 +105,9 @@ function FormularioConvidar({ aoConvidar }: { aoConvidar: (convite: Convite) => 
     if (campoCadastro && !UUID.test(cadastro)) {
       novosErros[campoCadastro] = cadastro
         ? "O identificador tem o formato 0f8fad5b-d9cb-469f-a165-70867728950e."
-        : "Informe o identificador do cadastro.";
+        : campoCadastro === "profissional_id"
+          ? "Escolha o profissional."
+          : "Informe o identificador do cadastro.";
     }
     setErros(novosErros);
     setErroEnvio(undefined);
@@ -121,6 +124,7 @@ function FormularioConvidar({ aoConvidar }: { aoConvidar: (convite: Convite) => 
         `Convite enviado para ${convite.email}. O link vale por 72 horas e pode ser usado uma vez.`,
       );
       formulario.reset();
+      setConvitesEnviados((n) => n + 1);
       setPerfil("profissional");
     } catch (erro) {
       const porCampo = errosPorCampo(erro);
@@ -164,16 +168,20 @@ function FormularioConvidar({ aoConvidar }: { aoConvidar: (convite: Convite) => 
               </option>
             ))}
           </Selecao>
-          {campoCadastro ? (
+          {campoCadastro === "profissional_id" ? (
+            <div className="desktop:col-span-2">
+              <SelecaoProfissional
+                key={convitesEnviados}
+                name="cadastro"
+                erro={erros.profissional_id}
+              />
+            </div>
+          ) : campoCadastro ? (
             <Campo
               key={campoCadastro}
               name="cadastro"
-              rotulo={
-                perfil === "profissional"
-                  ? "Identificador do cadastro do profissional"
-                  : "Identificador do cadastro do responsável"
-              }
-              ajuda="Para profissional e responsável, o cadastro na clínica precisa existir antes do convite; o acesso fica ligado a ele."
+              rotulo="Identificador do cadastro do responsável"
+              ajuda="O cadastro do responsável na clínica precisa existir antes do convite; o acesso fica ligado a ele."
               autoComplete="off"
               spellCheck={false}
               required

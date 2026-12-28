@@ -11,6 +11,19 @@ export type UsuarioAtual = Esquemas["UsuarioAtual"];
 export type Vinculo = Esquemas["Vinculo"];
 export type Convite = Esquemas["Convite"];
 export type Clinica = Esquemas["Clinica"];
+export type Crianca = Esquemas["Crianca"];
+export type Responsavel = Esquemas["Responsavel"];
+export type CriancaResponsavel = Esquemas["CriancaResponsavel"];
+export type Parentesco = Esquemas["Parentesco"];
+export type Consentimento = Esquemas["Consentimento"];
+export type Termo = Esquemas["Termo"];
+export type MembroEquipe = Esquemas["MembroEquipe"];
+export type Profissional = Esquemas["Profissional"];
+export type PerfilClinico = Esquemas["PerfilClinico"];
+export type Diagnostico = Esquemas["Diagnostico"];
+export type ItemPerfil = Esquemas["ItemPerfil"];
+export type TipoItemPerfil = ItemPerfil["tipo"];
+export type FonteInformacao = Esquemas["FonteInformacao"];
 
 export type Metodo = "get" | "post" | "put" | "patch" | "delete";
 
@@ -55,6 +68,8 @@ export type OpcoesChamada<Op> = ([ParametrosCaminho<Op>] extends [never]
     : { consulta?: ParametrosConsulta<Op> }) &
   ([CorpoDe<Op>] extends [never] ? { corpo?: never } : { corpo: CorpoDe<Op> }) & {
     signal?: AbortSignal;
+    /** ETag lido antes da edição, enviado em `If-Match` (a API responde 412 se o recurso mudou). */
+    versao?: string;
   };
 
 /** Opções viram argumento opcional quando nada é obrigatório. */
