@@ -197,9 +197,14 @@ services:
       <<: *ambiente-app
       NEUROTHAY_SMTP_HOST: mailpit
       NEUROTHAY_SMTP_PORTA: "1025"
-    # Sem porta HTTP: o HEALTHCHECK da imagem (GET /v1/saude) não se aplica ao worker.
+    # Sem porta HTTP: no lugar do HEALTHCHECK da imagem (GET /v1/saude), o worker confere se o
+    # próprio login alcança a fila no banco ("up --wait" exige healthcheck em todo serviço).
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "-m", "neurothay.worker", "--saude"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 10s
     read_only: true
     tmpfs:
       - /tmp
