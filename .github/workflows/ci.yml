@@ -178,7 +178,7 @@ jobs:
       - name: pip-audit (backend, a partir do uv.lock)
         working-directory: backend
         run: |
-          uv export --locked --no-emit-project --format requirements-txt > "$RUNNER_TEMP/requisitos.txt"
+          uv export --locked --no-emit-project --format requirements-txt --color never --output-file "$RUNNER_TEMP/requisitos.txt"
           uvx --from pip-audit==2.10.1 pip-audit --strict --require-hashes --disable-pip \
             -r "$RUNNER_TEMP/requisitos.txt"
       - uses: actions/setup-node@v7
