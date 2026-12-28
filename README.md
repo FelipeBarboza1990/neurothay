@@ -8,7 +8,7 @@ O projeto nasce da experiência do idealizador como pai de uma criança autista.
 
 ![Protótipo do NeuroThay: dashboard da clínica, evolução da criança e portal dos pais](docs/img/capa_linkedin.png)
 
-**Status:** etapa 1 (fundação) concluída: monorepo, API com verificação de saúde, frontend com o design system, Docker Compose e integração contínua. A próxima etapa é o banco de dados com migrações ([plano](docs/11_plano_desenvolvimento.md)). Ainda não há funcionalidades de negócio. Todas as imagens e exemplos usam **dados fictícios**.
+**Status:** etapas 1 (fundação) e 2 (banco de dados) concluídas. Já existem a API com verificação de saúde, o frontend com o design system, o Docker Compose, a integração contínua e o banco com 46 tabelas criado por migrações, com isolamento entre clínicas testado tabela por tabela e dados fictícios para teste. A próxima etapa é identidade e acesso: login, verificação em duas etapas e permissões ([plano](docs/11_plano_desenvolvimento.md)). Ainda não há funcionalidades de negócio. Todas as imagens e exemplos usam **dados fictícios**.
 
 ## O que o produto faz
 
@@ -54,16 +54,18 @@ Detalhes e alternativas avaliadas: [`docs/05_arquitetura.md`](docs/05_arquitetur
 
 ## O que já foi verificado
 
-- **`docs/banco/schema.sql`:** roda sem erros no PostgreSQL 16 e cria 46 tabelas, todas com RLS ativa e forçada.
-- **`docs/banco/teste_rls.sql`:** 14 verificações passaram. Com um usuário comum do banco, a clínica A não lê, não altera, não insere e não referencia dados da clínica B. Sem a clínica definida, nada fica visível.
-- **`docs/api/openapi.yaml`:** válido no `openapi-spec-validator`, com 137 operações, cada uma com os perfis autorizados.
+- **Migração inicial (`backend/migrations/`):** cria o mesmo banco descrito em `docs/banco/schema.sql`. Comparei o esquema migrado com o do documento, e eles são idênticos: 46 tabelas, 60 políticas de RLS, 129 chaves estrangeiras e 75 gatilhos. O ciclo `upgrade` → `downgrade` → `upgrade` funciona, e o `alembic check` não encontra diferença entre os modelos e o banco.
+- **Isolamento entre clínicas:** o `docs/banco/teste_rls.sql` passa nas 14 verificações sobre o banco migrado. Além disso, há um teste automático para **cada uma das 39 tabelas de clínica**. Conectada como clínica A, a API não lê, não altera e não insere dados da clínica B, e sem a clínica definida nada fica visível.
+- **Contrato da API:** o `docs/api/openapi.yaml` é válido no `openapi-spec-validator`, com 137 operações, cada uma com os perfis autorizados.
 
 ### Como reproduzir
 
 ```bash
-createdb neurothay
-psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/schema.sql
-psql -v ON_ERROR_STOP=1 -d neurothay -f docs/banco/teste_rls.sql   # roda em transação e desfaz tudo no final
+cd backend
+export NEUROTHAY_BANCO_URL_MIGRACOES=postgresql+psycopg://<dono>@localhost:5432/neurothay
+uv run alembic upgrade head && uv run alembic check
+uv run python -m neurothay.seeds          # dados fictícios (2 clínicas)
+cd .. && infra/scripts/verificar-migracoes.sh   # banco temporário: migração + 14 verificações de RLS
 uvx openapi-spec-validator docs/api/openapi.yaml
 ```
 
@@ -87,8 +89,11 @@ O login da demonstração é simulado no navegador e não substitui a autentica�
 
 ```bash
 cp infra/.env.example infra/.env
-docker compose -f infra/docker-compose.yml up -d --build --wait
+docker compose -f infra/docker-compose.yml up -d --build --wait     # aplica as migrações antes da API subir
+docker compose -f infra/docker-compose.yml --profile seeds run --rm seeds   # opcional: dados fictícios
 ```
+
+Se você subiu o ambiente antes da etapa 2, rode uma vez `docker compose -f infra/docker-compose.yml down --volumes`. Assim o banco é recriado com o login da API.
 
 | Serviço | Endereço local |
 |---|---|
@@ -107,9 +112,10 @@ Para isso você precisa de Python 3.12 com [uv](https://docs.astral.sh/uv/), Nod
 ```bash
 # API
 cd backend
-cp .env.example .env            # ajuste NEUROTHAY_BANCO_URL
+cp .env.example .env            # NEUROTHAY_BANCO_URL = login da API; NEUROTHAY_BANCO_URL_MIGRACOES = dono do esquema
 uv sync
-uv run uvicorn neurothay.main:criar_app --factory --reload
+uv run alembic upgrade head     # usa a URL de migrações
+uv run uvicorn neurothay.main:criar_app --factory --reload --env-file .env
 
 # Frontend (outro terminal)
 cd frontend
@@ -124,11 +130,11 @@ npm run dev
 |---|---|
 | `backend/` | `uv run ruff check .` · `uv run ruff format --check .` · `uv run mypy` · `uv run lint-imports` · `uv run pytest` |
 | `frontend/` | `npm run lint` · `npm run format:check` · `npm run typecheck` · `npm test` · `npm run build` |
-| raiz | `uvx openapi-spec-validator docs/api/openapi.yaml` · `infra/scripts/verificar-esquema-docs.sh` |
+| raiz | `uvx openapi-spec-validator docs/api/openapi.yaml` · `infra/scripts/verificar-migracoes.sh` |
 
 A CI (`.github/workflows/ci.yml`) roda os jobs abaixo em todo pull request:
 - **backend e frontend:** lint, tipos, testes e build;
-- **banco:** `schema.sql` e o teste de isolamento no `postgres:16`;
+- **migrações:** `alembic upgrade`, `check` e `downgrade` no `postgres:16`, mais as 14 verificações de isolamento sobre o banco migrado;
 - **contrato:** validação da API;
 - **segredos:** gitleaks em todo o histórico;
 - **dependências:** pip-audit e npm audit;
