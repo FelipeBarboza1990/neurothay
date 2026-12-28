@@ -8,7 +8,9 @@ O projeto nasce da experiência do idealizador como pai de uma criança autista.
 
 ![Protótipo do NeuroThay: dashboard da clínica, evolução da criança e portal dos pais](docs/img/capa_linkedin.png)
 
-**Status:** etapas 1 (fundação) e 2 (banco de dados) concluídas. Já existem a API com verificação de saúde, o frontend com o design system, o Docker Compose, a integração contínua e o banco com 46 tabelas criado por migrações, com isolamento entre clínicas testado tabela por tabela e dados fictícios para teste. A próxima etapa é identidade e acesso: login, verificação em duas etapas e permissões ([plano](docs/11_plano_desenvolvimento.md)). Ainda não há funcionalidades de negócio. Todas as imagens e exemplos usam **dados fictícios**.
+**Status:** as etapas 1 (fundação), 2 (banco de dados) e 3 (identidade e acesso) estão concluídas. Já funcionam o login com verificação em duas etapas, os convites, a troca de clínica e de perfil, as permissões por perfil e pela equipe da criança, a auditoria e a gestão da equipe e das clínicas, sobre um banco com isolamento entre clínicas testado tabela por tabela. A próxima etapa é o cadastro da criança ([plano](docs/11_plano_desenvolvimento.md)). Todas as imagens e exemplos usam **dados fictícios**.
+
+**Como usar:** veja o [tutorial](docs/13_tutorial.md). No Windows sem Docker, um comando liga tudo: `powershell -ExecutionPolicy Bypass -File infra\scripts\windows\iniciar-local.ps1`.
 
 ## O que o produto faz
 
@@ -51,6 +53,8 @@ Detalhes e alternativas avaliadas: [`docs/05_arquitetura.md`](docs/05_arquitetur
 | Segurança e LGPD | [`09_seguranca_lgpd.md`](docs/09_seguranca_lgpd.md) |
 | 9. Protótipo visual | [`10_prototipo.md`](docs/10_prototipo.md) · [`prototipo/`](prototipo/) |
 | 10. Plano de desenvolvimento | [`11_plano_desenvolvimento.md`](docs/11_plano_desenvolvimento.md) |
+| Ambiente local e usuários de demonstração | [`12_ambiente_local.md`](docs/12_ambiente_local.md) |
+| Tutorial de uso | [`13_tutorial.md`](docs/13_tutorial.md) |
 
 ## O que já foi verificado
 
@@ -84,6 +88,17 @@ O protótipo é feito só com HTML, CSS e um pouco de JavaScript, sem instalaç�
 O login da demonstração é simulado no navegador e não substitui a autenticação real da API. Mais detalhes em [`docs/10_prototipo.md`](docs/10_prototipo.md).
 
 ## Como executar
+
+### Windows sem Docker
+
+Com o PostgreSQL 16, o uv e o Node.js 24 instalados, um comando liga o banco, a API, o worker e o site; outro desliga tudo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File infra\scripts\windows\iniciar-local.ps1
+powershell -ExecutionPolicy Bypass -File infra\scripts\windows\parar-local.ps1
+```
+
+O passo a passo, os usuários de demonstração e como obter o código de verificação estão no [tutorial](docs/13_tutorial.md).
 
 ### Tudo com Docker (recomendado)
 

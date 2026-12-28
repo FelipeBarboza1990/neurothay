@@ -1,0 +1,139 @@
+# 13. Tutorial: como usar o NeuroThay
+
+Este guia mostra como ligar o NeuroThay no seu computador e usar tudo o que já está pronto: o login com verificação em duas etapas, os perfis de acesso, a gestão da equipe da clínica e o painel da plataforma. **Todos os dados são fictícios.**
+
+> **Duas coisas diferentes com o mesmo nome:**
+> - O **protótipo online** (https://felipebarboza1990.github.io/neurothay/) mostra todas as telas planejadas, com dados de mentira e um login simulado. Serve para apresentar a ideia.
+> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 3). As telas que ainda não existem aparecem como "em breve".
+
+## 1. Ligar o sistema
+
+### No Windows, sem Docker (um comando)
+
+Você precisa de três programas instalados:
+
+| Programa | Para quê | Onde obter |
+|---|---|---|
+| PostgreSQL 16 | Banco de dados | https://www.postgresql.org/download/windows/ (o instalador cria `C:\Program Files\PostgreSQL\16\bin`) |
+| uv | Roda o Python da API | https://docs.astral.sh/uv/ |
+| Node.js 24 | Roda o site | https://nodejs.org/ |
+
+Na pasta do projeto, abra o PowerShell e rode:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File infra\scripts\windows\iniciar-local.ps1
+```
+
+- Se o PostgreSQL estiver em outra pasta, acrescente `-PgBin "C:\caminho\para\bin"`.
+- **Na primeira vez** o comando leva alguns minutos: ele cria um banco próprio em `%LOCALAPPDATA%\NeuroThay`, instala as dependências, aplica as migrações e carrega os dados fictícios. Nas vezes seguintes, só religa tudo.
+- **Três janelas** se abrem: **API**, **worker** (e-mails) e **frontend**. Deixe-as abertas enquanto usa o sistema. O navegador abre sozinho em http://localhost:3000/login.
+
+Para desligar:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File infra\scripts\windows\parar-local.ps1
+```
+
+Os dados continuam guardados. Para recomeçar do zero, desligue e apague a pasta `%LOCALAPPDATA%\NeuroThay`.
+
+### Com Docker (qualquer sistema)
+
+```bash
+cp infra/.env.example infra/.env
+docker compose -f infra/docker-compose.yml up -d --build --wait
+docker compose -f infra/docker-compose.yml --profile seeds run --rm seeds
+```
+
+O site fica em http://localhost:3000 e os e-mails aparecem no Mailpit, em http://localhost:8025. Mais detalhes em [`12_ambiente_local.md`](12_ambiente_local.md).
+
+## 2. Usuários de demonstração
+
+A senha de todos é **`NeuroThay-dev-2026!`**.
+
+| Quem | E-mail | O que vê ao entrar |
+|---|---|---|
+| Renata, **gestora** da Clínica Alfa | `renata@clinica-alfa.example` | Dashboard e **Equipe** |
+| Lia, **recepção** | `lia@clinica-alfa.example` | Agenda |
+| Ana, **fonoaudióloga** | `ana@clinica-alfa.example` | Meu dia |
+| Carla, profissional **no primeiro acesso** | `carla@clinica-alfa.example` | Configuração do autenticador |
+| Fábio, profissional **em duas clínicas** | `fabio@clinica-alfa.example` | Escolha entre a Clínica Alfa e a Beta |
+| Mariana, **mãe** do Lucas F. (responsável) | `mariana@clinica-alfa.example` | Portal dos pais, **sem código** |
+| Julia, **gestora** da Clínica Beta | `julia@clinica-beta.example` | Dashboard e Equipe da Beta |
+| **Operadora da plataforma** | `operador@neurothay.example` | Clínicas clientes |
+
+A lista completa está em [`12_ambiente_local.md`](12_ambiente_local.md), seção 12.3.
+
+## 3. O código de verificação (2FA)
+
+Gestor, recepção, profissional e operadora precisam de um **código de 6 dígitos** depois da senha. Responsáveis não precisam. Há duas formas de obter o código:
+
+1. **Pelo script, o jeito mais rápido.** Em outro PowerShell, na pasta do projeto, rode:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File infra\scripts\windows\codigo-totp.ps1 renata@clinica-alfa.example
+   ```
+
+   A primeira linha mostra o código, que vale por 30 segundos.
+2. **Pelo celular, como seria na clínica.** No Google Authenticator, Microsoft Authenticator ou Aegis, escolha "inserir chave de configuração". Digite o segredo que o mesmo script mostra na segunda linha (`segredo XXXX...`). O app passa a gerar os códigos da conta.
+
+Cada código só vale **uma vez**. Para entrar de novo com o mesmo usuário no mesmo intervalo de 30 segundos, espere o próximo código.
+
+## 4. Roteiro de uso
+
+### 4.1 Entrar como gestora e cuidar da equipe
+1. Entre com `renata@clinica-alfa.example`, a senha e o código.
+2. Clique em **Equipe** no menu.
+3. **Convidar:** informe o e-mail e o perfil e clique em **Enviar convite**. Para convidar um profissional ou um responsável, o cadastro dele na clínica precisa existir antes; o campo pede esse identificador. O convite aparece em **Convites pendentes**, onde também pode ser **revogado**.
+4. **Suspender** um funcionário corta o acesso dele **na hora**, mesmo que ele esteja com o sistema aberto. **Reativar** devolve o acesso.
+
+### 4.2 Aceitar um convite
+1. A janela **worker** mostra o e-mail do convite com o link. No Docker, o e-mail aparece no Mailpit.
+2. Abra o link `http://localhost:3000/convite?token=...`.
+3. Crie a senha, com no mínimo 12 caracteres. Para a equipe da clínica, configure o autenticador lendo o QR code com o celular.
+4. Guarde os **10 códigos de recuperação**. Cada um substitui o código do celular uma vez, se o aparelho for perdido.
+
+### 4.3 Primeiro acesso de um profissional (Carla)
+Entre com `carla@clinica-alfa.example`. Como ela ainda não tem autenticador, o sistema mostra o QR code. Leia com o celular, digite o código gerado, confirme que guardou os códigos de recuperação e pronto: ela cai em "Meu dia".
+
+### 4.4 Profissional em duas clínicas (Fábio)
+Depois do código, o Fábio escolhe em qual clínica e com qual perfil vai trabalhar. Para trocar depois, use o seletor no menu lateral, sem precisar sair. Os dados de uma clínica **nunca** aparecem na outra.
+
+### 4.5 Portal dos pais (Mariana)
+Entre com `mariana@clinica-alfa.example` e a senha, sem código. Ela vê o portal. Para sair, clique em **Conta** e depois em **Sair**.
+
+### 4.6 Operadora da plataforma
+1. Entre com `operador@neurothay.example`.
+2. Em **Nova clínica**, informe o nome e o e-mail do primeiro gestor e clique em **Criar clínica e convidar gestor**. O link do convite aparece na janela **worker**.
+3. **Alterar situação** suspende ou reativa uma clínica. A operadora **não tem acesso** a nenhum dado de criança: isso é garantido pelo próprio banco.
+
+### 4.7 Esqueci minha senha
+Na tela de login, clique em **Esqueci minha senha** e informe o e-mail. O link de redefinição aparece na janela **worker** (ou no Mailpit). A resposta na tela é sempre a mesma, exista ou não o e-mail; isso impede alguém de descobrir quem tem conta.
+
+## 5. Regras de segurança que você vai perceber
+
+| Situação | O que acontece |
+|---|---|
+| Página de outro perfil (por exemplo, a mãe abrindo **Equipe**) | O sistema volta para a tela inicial do perfil |
+| Recarregar a página | A sessão continua, sem pedir login de novo |
+| 7 dias sem usar o sistema | A sessão vence e é preciso entrar de novo |
+| 5 senhas ou códigos errados | A conta é bloqueada por alguns minutos. A mensagem é a mesma de senha errada, para não ajudar quem tenta adivinhar |
+| Muitas tentativas seguidas | "Muitas tentativas", com o tempo de espera |
+| Reiniciar a API no computador local | Quem estava conectado continua: a sessão é renovada com a nova chave |
+
+## 6. O que ainda não existe
+
+Os itens marcados "em breve" chegam nas próximas etapas:
+- **Etapa 4:** pacientes e cadastro da criança.
+- **Etapa 5:** dashboard e agenda.
+- **Etapa 6:** plano terapêutico e evolução.
+- **Etapa 7:** portal dos pais e relatórios.
+
+## 7. Problemas comuns
+
+| Problema | Solução |
+|---|---|
+| "PostgreSQL 16 não encontrado" | Informe a pasta com `-PgBin "C:\...\bin"` |
+| O código não é aceito | Confira se é o código do e-mail certo e se ainda está dentro dos 30 segundos. Se já usou esse código, espere o próximo |
+| "Muitas tentativas" | Espere o tempo indicado |
+| A porta 3000 ou 8000 já está em uso | Rode `parar-local.ps1`, ou feche o programa que usa essas portas |
+| Quero refazer o primeiro acesso da Carla | Desligue, apague `%LOCALAPPDATA%\NeuroThay` e ligue de novo |
