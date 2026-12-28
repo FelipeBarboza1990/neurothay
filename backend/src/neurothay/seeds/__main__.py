@@ -7,6 +7,10 @@ Precisa de duas URLs:
 * ``NEUROTHAY_BANCO_URL_MIGRACOES``: um login que possa assumir ``neurothay_plataforma`` e
   ``neurothay_auth`` (em desenvolvimento, o mesmo das migrações), para clínicas e usuários.
 
+As demais variáveis da API (``NEUROTHAY_BANCO_URL_AUTH``, ``..._PLATAFORMA``) também são
+lidas pela configuração; ``NEUROTHAY_CHAVE_TOTP``, se definida, cifra os segredos TOTP (tem de
+ser a mesma da API). No fim, imprime os usuários de demonstração e os segredos TOTP.
+
 Recusa rodar com ``NEUROTHAY_AMBIENTE=producao``.
 """
 
@@ -19,30 +23,47 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from neurothay.config import Config
 from neurothay.nucleo.banco import criar_engine
-from neurothay.seeds.carga import CLINICAS, carregar, contar, id_seed
+from neurothay.nucleo.seguranca import CifraTotp
+from neurothay.seeds.carga import (
+    CLINICAS,
+    SENHA_DEV,
+    carregar,
+    contar,
+    id_seed,
+    segredo_totp_seed,
+    usuarios_seed,
+)
 
 
 async def _executar(config: Config, url_admin: str) -> None:
     engine_app = criar_engine(config)
     engine_admin = create_async_engine(url_admin, poolclass=pool.NullPool)
     try:
-        gravadas = await carregar(engine_app, engine_admin)
+        gravadas = await carregar(engine_app, engine_admin, cifra=CifraTotp.da_config(config))
         for c in CLINICAS:
             situacao = "carregada" if gravadas[c.nome] else "já existia (pulada)"
             sys.stdout.write(f"{c.nome}: {situacao}\n")
             contagem = await contar(engine_app, id_seed(c.chave, "clinica"))
             for tabela, linhas in sorted(contagem.items()):
                 sys.stdout.write(f"  {tabela:<28} {linhas:>4}\n")
+        sys.stdout.write(
+            f"\nUsuários de demonstração (senha de todos: {SENHA_DEV}); código TOTP atual:"
+            " python -m neurothay.totp <email>\n"
+        )
+        for u in usuarios_seed():
+            segredo = segredo_totp_seed(u.email) if u.dois_fatores else "(sem 2FA)"
+            sys.stdout.write(f"  {u.perfil:<13} {u.email:<34} {segredo}\n")
     finally:
         await engine_app.dispose()
         await engine_admin.dispose()
 
 
 def main() -> int:
-    config = Config()
-    if config.ambiente == "producao":
+    # Antes da Config: em produção ela exige segredos que os seeds nem usam.
+    if os.environ.get("NEUROTHAY_AMBIENTE") == "producao":
         sys.stderr.write("Seeds fictícios não rodam em produção.\n")
         return 2
+    config = Config()
     url_admin = os.environ.get("NEUROTHAY_BANCO_URL_MIGRACOES")
     if not url_admin:
         sys.stderr.write("Defina NEUROTHAY_BANCO_URL_MIGRACOES.\n")
