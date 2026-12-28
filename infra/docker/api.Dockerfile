@@ -4,7 +4,7 @@
 ARG PYTHON_IMAGEM=python:3.12.16-slim-trixie
 
 # --- uv: só o binário, copiado para a etapa de construção -----------------------------
-FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 # --- Construção: ambiente virtual com as dependências travadas no uv.lock -------------
 FROM ${PYTHON_IMAGEM} AS construcao
