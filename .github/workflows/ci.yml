@@ -227,6 +227,12 @@ jobs:
         run: curl --fail --silent --show-error http://127.0.0.1:8000/v1/saude/pronto
       - name: Frontend respondendo
         run: curl --fail --silent --show-error --location --output /dev/null http://127.0.0.1:3000/
+      - name: Worker rodando
+        run: test "$(docker compose ps --status running --quiet worker | wc -l)" -eq 1
+      - name: Dados fictícios (seeds)
+        run: docker compose --profile seeds run --rm seeds
+      - name: Fumaça (login com 2FA, refresh e e-mail do worker no Mailpit)
+        run: bash infra/scripts/smoke-compose.sh
       - name: Estado e logs dos serviços
         if: always()
         run: |

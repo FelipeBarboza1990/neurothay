@@ -4,21 +4,35 @@
 #   docker compose -f infra/docker-compose.yml up -d --build --wait
 #   docker compose -f infra/docker-compose.yml --profile seeds run --rm seeds   # dados fictícios
 #
-# Banco: na criação do volume, infra/postgres/ cria os papéis e o login da API (neurothay_api);
-# o serviço "migracoes" aplica "alembic upgrade head" antes de a API subir. Volume criado antes
-# da etapa 2 não tem o login da API: recrie com "docker compose down --volumes".
+# Banco: na criação do volume, infra/postgres/ cria os papéis e um login por papel
+# (neurothay_api, neurothay_api_auth, neurothay_api_plataforma); o serviço "migracoes" aplica
+# "alembic upgrade head" antes de a API e o worker subirem. Volume criado antes da etapa 3 não
+# tem os logins de identidade e da plataforma: recrie com "docker compose down --volumes".
 #
 # Portas publicadas apenas em 127.0.0.1: nada fica exposto na rede local.
 #   API          http://localhost:8000/v1/saude   (Swagger em /v1/docs)
 #   Frontend     http://localhost:3000
-#   Mailpit      http://localhost:8025            (SMTP em localhost:1025)
+#   Mailpit      http://localhost:8025            (SMTP em localhost:1025; e-mails do worker)
 #   MinIO        http://localhost:9001            (console; API S3 em localhost:9000)
 #   PostgreSQL   localhost:5432                   Redis   localhost:6379
 #
-# O serviço "worker" (tarefas assíncronas com Procrastinate, seção 5.9) entra junto com a
-# primeira tarefa real; ele usará a mesma imagem da API com outro comando.
+# O serviço "worker" (Procrastinate, seção 5.9) usa a mesma imagem da API com outro comando e
+# envia os e-mails de convite e de redefinição de senha pelo Mailpit. Usuários de
+# demonstração e códigos TOTP: docs/12_ambiente_local.md.
 
 name: neurothay
+
+# Ambiente comum da API, do worker e dos seeds: um login por papel do banco
+# (docs/06_banco_de_dados.md, seção 6.3). Sem NEUROTHAY_JWT_CHAVE_PRIVADA e
+# NEUROTHAY_CHAVE_TOTP, o ambiente local usa chave JWT efêmera e a chave TOTP de
+# desenvolvimento (a mesma dos seeds); homologação e produção exigem as duas.
+x-ambiente-app: &ambiente-app
+  NEUROTHAY_AMBIENTE: local
+  NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay_api:${NEUROTHAY_SENHA_API}@postgres:5432/${POSTGRES_DB}
+  NEUROTHAY_BANCO_URL_AUTH: postgresql+psycopg://neurothay_api_auth:${NEUROTHAY_SENHA_AUTH}@postgres:5432/${POSTGRES_DB}
+  NEUROTHAY_BANCO_URL_PLATAFORMA: postgresql+psycopg://neurothay_api_plataforma:${NEUROTHAY_SENHA_PLATAFORMA}@postgres:5432/${POSTGRES_DB}
+  NEUROTHAY_FRONTEND_URL: ${NEUROTHAY_FRONTEND_URL:-http://localhost:3000}
+  NEUROTHAY_NIVEL_LOG: ${NEUROTHAY_NIVEL_LOG:-INFO}
 
 services:
   postgres:
@@ -29,6 +43,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em infra/.env}
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
       NEUROTHAY_SENHA_API: ${NEUROTHAY_SENHA_API:?defina NEUROTHAY_SENHA_API em infra/.env}
+      NEUROTHAY_SENHA_AUTH: ${NEUROTHAY_SENHA_AUTH:?defina NEUROTHAY_SENHA_AUTH em infra/.env}
+      NEUROTHAY_SENHA_PLATAFORMA: ${NEUROTHAY_SENHA_PLATAFORMA:?defina NEUROTHAY_SENHA_PLATAFORMA em infra/.env}
     ports:
       - "127.0.0.1:${POSTGRES_PORTA:-5432}:5432"
     volumes:
@@ -134,8 +150,7 @@ services:
       migracoes:
         condition: service_completed_successfully
     environment:
-      NEUROTHAY_AMBIENTE: local
-      NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay_api:${NEUROTHAY_SENHA_API}@postgres:5432/${POSTGRES_DB}
+      <<: *ambiente-app
       NEUROTHAY_BANCO_URL_MIGRACOES: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     read_only: true
     security_opt:
@@ -151,14 +166,40 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     environment:
-      NEUROTHAY_AMBIENTE: local
-      # Login da API, membro só de neurothay_app: sem BYPASSRLS e sem acesso de dono.
-      NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay_api:${NEUROTHAY_SENHA_API}@postgres:5432/${POSTGRES_DB}
+      <<: *ambiente-app
       NEUROTHAY_CORS_ORIGENS: ${NEUROTHAY_CORS_ORIGENS:-http://localhost:3000}
-      NEUROTHAY_NIVEL_LOG: ${NEUROTHAY_NIVEL_LOG:-INFO}
+      # Limites de requisição (docs/07_api.md, seção 7.10), compartilhados entre instâncias.
+      NEUROTHAY_REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:${API_PORTA:-8000}:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  # Tarefas assíncronas (Procrastinate, fila no PostgreSQL): e-mails de convite e de senha.
+  worker:
+    build: *build-api
+    image: neurothay-api:local
+    command: ["python", "-m", "neurothay.worker"]
+    depends_on:
+      migracoes:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
+    environment:
+      <<: *ambiente-app
+      NEUROTHAY_SMTP_HOST: mailpit
+      NEUROTHAY_SMTP_PORTA: "1025"
+    # Sem porta HTTP: o HEALTHCHECK da imagem (GET /v1/saude) não se aplica ao worker.
+    healthcheck:
+      disable: true
     read_only: true
     tmpfs:
       - /tmp

@@ -2,13 +2,19 @@
 # Provisionamento local dos papéis do banco (roda uma vez, quando o volume do PostgreSQL é criado).
 #
 # Faz no Compose o que a infraestrutura faz em homologação e produção antes da primeira
-# migração (docs/06_banco_de_dados.md, seção 6.13): cria os papéis de grupo sem login e o login
-# da API, membro só de neurothay_app (sem SUPERUSER, sem BYPASSRLS). As migrações rodam com o
-# superusuário do contêiner (POSTGRES_USER) e encontram os papéis prontos.
+# migração (docs/06_banco_de_dados.md, seção 6.13): cria os papéis de grupo sem login e um
+# login por papel usado pela aplicação (sem SUPERUSER, sem BYPASSRLS):
+#   neurothay_api             membro de neurothay_app         (API e worker: dados de clínica)
+#   neurothay_api_auth        membro de neurothay_auth        (login, refresh, senha, convites)
+#   neurothay_api_plataforma  membro de neurothay_plataforma  (painel do operador)
+# Logins separados porque um login com dois papéis somaria as políticas de RLS dos dois.
+# As migrações rodam com o superusuário do contêiner (POSTGRES_USER) e encontram os papéis prontos.
 # Sem "set -euo pipefail": o entrypoint da imagem carrega este arquivo com "source" e já usa -e.
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-    -v senha_api="$NEUROTHAY_SENHA_API" <<'SQL'
+    -v senha_api="$NEUROTHAY_SENHA_API" \
+    -v senha_auth="$NEUROTHAY_SENHA_AUTH" \
+    -v senha_plataforma="$NEUROTHAY_SENHA_PLATAFORMA" <<'SQL'
 DO $$
 DECLARE
     papel text;
@@ -23,4 +29,8 @@ $$;
 
 CREATE ROLE neurothay_api LOGIN PASSWORD :'senha_api'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE neurothay_app;
+CREATE ROLE neurothay_api_auth LOGIN PASSWORD :'senha_auth'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE neurothay_auth;
+CREATE ROLE neurothay_api_plataforma LOGIN PASSWORD :'senha_plataforma'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE neurothay_plataforma;
 SQL
