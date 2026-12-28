@@ -41,6 +41,8 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
+      # Superusuário do contêiner: os testes criam bancos temporários, aplicam as migrações e
+      # criam um login comum membro de neurothay_app para os testes de RLS.
       NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay:ci-somente-teste@localhost:5432/neurothay_teste
     steps:
       - uses: actions/checkout@v7
@@ -61,7 +63,7 @@ jobs:
         run: uv run mypy
       - name: Fronteiras entre módulos (import-linter)
         run: uv run lint-imports
-      - name: Testes (unidade e integração com PostgreSQL 16)
+      - name: Testes (unidade, integração, migrações e RLS por tabela com PostgreSQL 16)
         run: uv run pytest
 
   frontend:
@@ -93,41 +95,51 @@ jobs:
       - name: Build (next build)
         run: npm run build
 
-  banco:
-    name: Banco (schema.sql + teste de RLS)
+  migracoes:
+    name: Migrações (alembic upgrade/check/downgrade, RLS no catálogo, teste_rls.sql)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
       postgres:
         image: postgres:16.16-trixie
         env:
-          POSTGRES_DB: neurothay_docs
+          POSTGRES_DB: neurothay_migracoes
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ci-somente-teste
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d neurothay_docs"
+          --health-cmd "pg_isready -U postgres -d neurothay_migracoes"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
     env:
+      # Superusuário: a migração cria os papéis de grupo e o teste_rls.sql cria logins de teste.
+      NEUROTHAY_BANCO_URL_MIGRACOES: postgresql+psycopg://postgres:ci-somente-teste@localhost:5432/neurothay_migracoes
       PGHOST: localhost
       PGPORT: "5432"
       PGUSER: postgres
       PGPASSWORD: ci-somente-teste
-      PGDATABASE: neurothay_docs
+      PGDATABASE: neurothay_migracoes
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Aplicar o esquema e conferir as 14 verificações de RLS
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSAO }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Instalar dependências (uv.lock)
+        working-directory: backend
+        run: uv sync --locked
+      - name: Migrações em banco vazio, RLS no catálogo e as 14 verificações de isolamento
         env:
           # A imagem postgres:16 traz btree_gist: as restrições de conflito de agenda são exigidas.
           EXIGIR_BTREE_GIST: "1"
         run: |
           psql --version
-          bash infra/scripts/verificar-esquema-docs.sh
+          bash infra/scripts/verificar-migracoes.sh
 
   contrato:
     name: Contrato da API (OpenAPI)
@@ -190,7 +202,7 @@ jobs:
 
   compose:
     name: Docker Compose (imagens e ambiente local)
-    needs: [backend, frontend]
+    needs: [backend, frontend, migracoes]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
