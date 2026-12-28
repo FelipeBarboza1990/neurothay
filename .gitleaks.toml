@@ -1,0 +1,20 @@
+# Configuração do gitleaks: regras padrão + exceções pontuais para falsos positivos.
+# Toda exceção precisa ser estreita (regra, trecho e, quando possível, arquivo) e justificada.
+title = "NeuroThay"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Exemplo fictício de Idempotency-Key (UUID) na documentação da API"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^docs/07_api\.md$''']
+regexTarget = "line"
+regexes = ['''Idempotency-Key: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''']
+
+[[allowlists]]
+description = "Porta seguida de caminho da API (ex.: http://api:8000/v1/saude) não é segredo"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^\d{2,5}/v1(/[a-z0-9-]+)*$''']

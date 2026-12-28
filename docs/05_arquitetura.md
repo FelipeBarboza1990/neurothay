@@ -279,7 +279,7 @@ async def obter_perfil_clinico(
 - **Download** por URL assinada de `GET` de 5 minutos, gerada só depois da checagem de permissão e com registro na auditoria, com `Content-Disposition: attachment`.
 - **Tipos aceitos:** PDF, JPEG e PNG, até 25 MiB.
 - **PDF de relatório:** gerado no worker com WeasyPrint (HTML e CSS para PDF, em Python, sem navegador headless). Gráficos são SVG gerados com matplotlib. O PDF é gravado no S3 e ligado ao relatório.
-- **Ambiente local:** MinIO com a mesma API do S3.
+- **Ambiente local:** MinIO com a mesma API do S3. Desde a etapa 1 a imagem é `pgsty/silo`, fork mantido do MinIO, porque a imagem `minio/minio` deixou de ser publicada no Docker Hub.
 
 ## 5.11 Frontend e portal (PWA)
 
@@ -334,7 +334,7 @@ flowchart LR
 - **Métricas e traces** com OpenTelemetry, enviados ao CloudWatch e ao X-Ray **na própria região** sa-east-1. Ferramentas de erro em SaaS fora do Brasil ficam fora do MVP, para não criar transferência internacional sem necessidade.
 - **Alarmes:** taxa de 5xx acima de 1% em 5 minutos; p95 acima de 800 ms; pico de logins falhos; aumento de respostas 403 `fora_da_equipe` (possível tentativa de acesso indevido); tarefas na fila de mortos; falha de backup; certificado perto de vencer.
 - **Objetivos de serviço do piloto:** disponibilidade de 99,5% em horário comercial; p95 de leitura abaixo de 500 ms; registro de sessão confirmado em menos de 1 s.
-- `GET /health` (vivo) e `GET /ready` (banco e Redis acessíveis) para o balanceador.
+- `GET /v1/saude` (vivo) e `GET /v1/saude/pronto` (banco acessível) para o balanceador. O Redis entra na verificação quando passar a ser usado.
 
 ## 5.15 Caminho de crescimento
 

@@ -42,6 +42,7 @@ tags:
   - name: Auditoria
   - name: LGPD
   - name: Portal
+  - name: Saúde
 
 paths:
   # ---------------------------------------------------------------------------
@@ -3121,6 +3122,44 @@ paths:
               schema: { $ref: '#/components/schemas/UrlAssinada' }
         '4XX': { $ref: '#/components/responses/Erro' }
 
+  # ---------------------------------------------------------------------------
+  # Saúde do serviço (Docker, balanceador e monitoramento)
+  # ---------------------------------------------------------------------------
+  /saude:
+    get:
+      tags: [Saúde]
+      operationId: obterSaude
+      summary: O processo da API está vivo
+      description: Checagem de vida (liveness). Não consulta o banco nem outras dependências.
+      security: []
+      x-perfis: [publico]
+      responses:
+        '200':
+          description: Processo no ar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Saude' }
+
+  /saude/pronto:
+    get:
+      tags: [Saúde]
+      operationId: obterProntidao
+      summary: A API está pronta para atender (banco de dados acessível)
+      description: Checagem de prontidão (readiness). Executa `SELECT 1` no PostgreSQL dentro de um limite de tempo.
+      security: []
+      x-perfis: [publico]
+      responses:
+        '200':
+          description: Pronta para receber tráfego
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prontidao' }
+        '503':
+          description: Uma dependência (o banco de dados) não respondeu
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3279,6 +3318,18 @@ components:
       required: [proximo_cursor]
       properties:
         proximo_cursor: { type: [string, 'null'], description: Nulo na última página }
+    Saude:
+      type: object
+      required: [status, versao]
+      properties:
+        status: { type: string, const: ok }
+        versao: { type: string, examples: ['0.1.0'] }
+    Prontidao:
+      type: object
+      required: [status, banco]
+      properties:
+        status: { type: string, const: ok }
+        banco: { type: string, const: ok }
     Problema:
       type: object
       description: RFC 9457 (Problem Details for HTTP APIs), com extensões `codigo`, `erros` e `request_id`

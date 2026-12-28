@@ -1,0 +1,11 @@
+# Contexto de build: frontend/. Nada gerado localmente nem segredos entram na imagem.
+node_modules
+.next
+out
+coverage
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+npm-debug.log*
+.vercel
