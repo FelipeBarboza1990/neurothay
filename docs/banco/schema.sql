@@ -1072,6 +1072,18 @@ CREATE TABLE comunicado_destinatarios (
 );
 CREATE INDEX comunicado_destinatarios_responsavel_idx ON comunicado_destinatarios (clinica_id, responsavel_id, lido_em);
 
+-- Crianças escolhidas pelo autor (o rascunho guarda a escolha; a publicação materializa os
+-- destinatários a partir dela). Migração 0003.
+CREATE TABLE comunicado_criancas (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    clinica_id      uuid NOT NULL DEFAULT app_clinica_id() REFERENCES clinicas (id),
+    comunicado_id   uuid NOT NULL,
+    crianca_id      uuid NOT NULL,
+    UNIQUE (clinica_id, comunicado_id, crianca_id),
+    FOREIGN KEY (clinica_id, comunicado_id) REFERENCES comunicados (clinica_id, id),
+    FOREIGN KEY (clinica_id, crianca_id) REFERENCES criancas (clinica_id, id)
+);
+
 -- -----------------------------------------------------------------------------
 -- 14. Relatórios de evolução
 -- -----------------------------------------------------------------------------
@@ -1475,6 +1487,11 @@ ALTER TABLE comunicado_destinatarios FORCE ROW LEVEL SECURITY;
 CREATE POLICY isolamento_clinica ON comunicado_destinatarios TO neurothay_app
     USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
 
+ALTER TABLE comunicado_criancas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comunicado_criancas FORCE ROW LEVEL SECURITY;
+CREATE POLICY isolamento_clinica ON comunicado_criancas TO neurothay_app
+    USING (clinica_id = app_clinica_id()) WITH CHECK (clinica_id = app_clinica_id());
+
 ALTER TABLE relatorios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE relatorios FORCE ROW LEVEL SECURITY;
 CREATE POLICY isolamento_clinica ON relatorios TO neurothay_app
@@ -1582,6 +1599,7 @@ GRANT SELECT, INSERT, UPDATE ON
     observacoes_profissionais, observacoes_responsaveis, atividades_casa, comunicados,
     comunicado_destinatarios, relatorios, solicitacoes_titular, chaves_idempotencia, ia_sugestoes
 TO neurothay_app;
+GRANT SELECT, INSERT ON comunicado_criancas TO neurothay_app;  -- só inclusão (migração 0003)
 -- DELETE só em itens de lista editáveis (o gatilho de histórico guarda a linha
 -- apagada), em objetivos de plano em rascunho (o gatilho do plano barra os
 -- demais) e em chaves de idempotência expiradas.
