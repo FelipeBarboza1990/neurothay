@@ -11,15 +11,22 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from neurothay.modulos.clinica.esquemas import (
+    Area,
+    AreaEntrada,
     Clinica,
     ClinicaAtualizacao,
     CriarClinicaEntrada,
+    Habilidade,
+    HabilidadeEntrada,
+    ListaAreas,
+    ListaHabilidades,
     ListaSalas,
     ListaTermos,
     PaginaClinicas,
@@ -29,7 +36,9 @@ from neurothay.modulos.clinica.esquemas import (
     Termo,
     TermoEntrada,
 )
+from neurothay.modulos.clinica.modelos import Area as AreaModelo
 from neurothay.modulos.clinica.modelos import Clinica as ClinicaModelo
+from neurothay.modulos.clinica.modelos import Habilidade as HabilidadeModelo
 from neurothay.modulos.clinica.modelos import Sala as SalaModelo
 from neurothay.modulos.clinica.modelos import TermoConsentimento
 from neurothay.modulos.identidade import servico as identidade
@@ -305,3 +314,139 @@ async def atualizar_sala(ctx: Contexto, sala_id: uuid.UUID, entrada: SalaAtualiz
         await _gravar_sala(ctx, sala)
         await ctx.auditar(recurso_tipo="sala", recurso_id=sala.id, detalhes={"campos": alterados})
     return _sala(sala)
+
+
+# ---- Áreas e habilidades (catálogo da clínica usado nos objetivos do plano) ----
+
+
+def _area(a: AreaModelo) -> Area:
+    return Area(id=a.id, nome=a.nome, ativa=a.ativa)
+
+
+def _habilidade(h: HabilidadeModelo) -> Habilidade:
+    return Habilidade(id=h.id, area_id=h.area_id, nome=h.nome, descricao=h.descricao, ativa=h.ativa)
+
+
+async def _gravar_catalogo(
+    ctx: Contexto, objeto: AreaModelo | HabilidadeModelo, duplicado: str
+) -> None:
+    ctx.sessao.add(objeto)
+    try:
+        async with ctx.sessao.begin_nested():
+            await ctx.sessao.flush()
+    except IntegrityError as exc:
+        raise ErroAplicacao(409, detalhe=duplicado) from exc
+
+
+def _enviados(
+    entrada: AreaEntrada | HabilidadeEntrada, obrigatorios: tuple[str, ...]
+) -> dict[str, Any]:
+    enviados = entrada.model_dump(exclude_unset=True)
+    for campo in obrigatorios:
+        if campo in enviados and enviados[campo] is None:
+            raise erro_campo(campo, "Campo obrigatório.")
+    return enviados
+
+
+async def listar_areas(ctx: Contexto) -> ListaAreas:
+    areas = await ctx.sessao.scalars(
+        select(AreaModelo).order_by(AreaModelo.ativa.desc(), func.lower(AreaModelo.nome))
+    )
+    return ListaAreas(dados=[_area(a) for a in areas])
+
+
+_AREA_DUPLICADA = "Já existe uma área com este nome."
+
+
+async def criar_area(ctx: Contexto, entrada: AreaEntrada) -> Area:
+    if entrada.nome is None:
+        raise erro_campo("nome", "Campo obrigatório.")
+    area = AreaModelo(
+        id=uuid.uuid4(),
+        clinica_id=ctx.clinica,
+        nome=entrada.nome,
+        ativa=True if entrada.ativa is None else entrada.ativa,
+    )
+    await _gravar_catalogo(ctx, area, _AREA_DUPLICADA)
+    await ctx.auditar(recurso_tipo="area", recurso_id=area.id)
+    return _area(area)
+
+
+async def atualizar_area(ctx: Contexto, area_id: uuid.UUID, entrada: AreaEntrada) -> Area:
+    area = await ctx.sessao.scalar(
+        select(AreaModelo).where(AreaModelo.id == area_id).with_for_update()
+    )
+    if area is None:
+        raise ErroAplicacao(404)
+    enviados = _enviados(entrada, ("nome", "ativa"))
+    alterados = sorted(c for c, v in enviados.items() if getattr(area, c) != v)
+    for campo in alterados:
+        setattr(area, campo, enviados[campo])
+    if alterados:
+        await _gravar_catalogo(ctx, area, _AREA_DUPLICADA)
+        await ctx.auditar(recurso_tipo="area", recurso_id=area.id, detalhes={"campos": alterados})
+    return _area(area)
+
+
+async def listar_habilidades(
+    ctx: Contexto, area_id: uuid.UUID | None, ativa: bool | None
+) -> ListaHabilidades:
+    consulta = select(HabilidadeModelo).order_by(
+        HabilidadeModelo.ativa.desc(), func.lower(HabilidadeModelo.nome), HabilidadeModelo.id
+    )
+    if area_id is not None:
+        consulta = consulta.where(HabilidadeModelo.area_id == area_id)
+    if ativa is not None:
+        consulta = consulta.where(HabilidadeModelo.ativa == ativa)
+    return ListaHabilidades(dados=[_habilidade(h) for h in await ctx.sessao.scalars(consulta)])
+
+
+_HABILIDADE_DUPLICADA = "Já existe uma habilidade com este nome nesta área."
+
+
+async def _validar_area(ctx: Contexto, area_id: uuid.UUID) -> None:
+    if await ctx.sessao.get(AreaModelo, area_id) is None:
+        raise erro_campo("area_id", "Área não encontrada.")
+
+
+async def criar_habilidade(ctx: Contexto, entrada: HabilidadeEntrada) -> Habilidade:
+    if entrada.area_id is None:
+        raise erro_campo("area_id", "Campo obrigatório.")
+    if entrada.nome is None:
+        raise erro_campo("nome", "Campo obrigatório.")
+    await _validar_area(ctx, entrada.area_id)
+    habilidade = HabilidadeModelo(
+        id=uuid.uuid4(),
+        clinica_id=ctx.clinica,
+        area_id=entrada.area_id,
+        nome=entrada.nome,
+        descricao=entrada.descricao or None,
+        ativa=True if entrada.ativa is None else entrada.ativa,
+    )
+    await _gravar_catalogo(ctx, habilidade, _HABILIDADE_DUPLICADA)
+    await ctx.auditar(recurso_tipo="habilidade", recurso_id=habilidade.id)
+    return _habilidade(habilidade)
+
+
+async def atualizar_habilidade(
+    ctx: Contexto, habilidade_id: uuid.UUID, entrada: HabilidadeEntrada
+) -> Habilidade:
+    habilidade = await ctx.sessao.scalar(
+        select(HabilidadeModelo).where(HabilidadeModelo.id == habilidade_id).with_for_update()
+    )
+    if habilidade is None:
+        raise ErroAplicacao(404)
+    enviados = _enviados(entrada, ("area_id", "nome", "ativa"))
+    if "descricao" in enviados:
+        enviados["descricao"] = enviados["descricao"] or None
+    if "area_id" in enviados and enviados["area_id"] != habilidade.area_id:
+        await _validar_area(ctx, enviados["area_id"])
+    alterados = sorted(c for c, v in enviados.items() if getattr(habilidade, c) != v)
+    for campo in alterados:
+        setattr(habilidade, campo, enviados[campo])
+    if alterados:
+        await _gravar_catalogo(ctx, habilidade, _HABILIDADE_DUPLICADA)
+        await ctx.auditar(
+            recurso_tipo="habilidade", recurso_id=habilidade.id, detalhes={"campos": alterados}
+        )
+    return _habilidade(habilidade)
