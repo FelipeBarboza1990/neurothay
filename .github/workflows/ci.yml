@@ -44,6 +44,8 @@ jobs:
       # Superusuário do contêiner: os testes criam bancos temporários, aplicam as migrações e
       # criam um login comum membro de neurothay_app para os testes de RLS.
       NEUROTHAY_BANCO_URL: postgresql+psycopg://neurothay:ci-somente-teste@localhost:5432/neurothay_teste
+      # O teste do PDF de verdade falha (em vez de pular) se faltarem as bibliotecas do WeasyPrint.
+      NEUROTHAY_EXIGIR_WEASYPRINT: "1"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,6 +55,11 @@ jobs:
           version: ${{ env.UV_VERSAO }}
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
+      - name: Bibliotecas nativas do WeasyPrint (PDF dos relatórios)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
       - name: Instalar dependências (uv.lock)
         run: uv sync --locked
       - name: Lint (ruff check)

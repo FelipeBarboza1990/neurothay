@@ -26,10 +26,21 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # --- Execução: sem uv, sem código-fonte solto, usuário sem privilégios ----------------
 FROM ${PYTHON_IMAGEM} AS execucao
+# Caches do matplotlib e do fontconfig no /tmp (tmpfs): o sistema de arquivos é só leitura.
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-RUN groupadd --system --gid 10001 neurothay \
+    PYTHONUNBUFFERED=1 \
+    MPLCONFIGDIR=/tmp/matplotlib \
+    XDG_CACHE_HOME=/tmp/cache
+# Bibliotecas nativas do WeasyPrint (PDF dos relatórios no worker) e fontes; versões da imagem
+# base fixada (Debian trixie), com as correções de segurança do dia do build. Usuário sem
+# privilégios.
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 neurothay \
     && useradd --system --uid 10001 --gid neurothay --no-create-home --shell /usr/sbin/nologin neurothay
 WORKDIR /app
 COPY --from=construcao --chown=root:root /app/.venv /app/.venv

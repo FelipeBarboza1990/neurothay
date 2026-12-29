@@ -8,17 +8,23 @@
   aplica as migrações, cria os logins da aplicação e carrega os seeds. Nas seguintes,
   só religa tudo. Cada serviço abre numa janela própria, com o log visível.
 
-  Pré-requisitos: binários do PostgreSQL 16, uv (Python) e Node.js 24.
+  Pré-requisitos: binários do PostgreSQL 16, uv (Python) e Node.js 24. As bibliotecas nativas
+  do WeasyPrint (PDF dos relatórios) são baixadas na primeira execução por instalar-gtk.ps1.
 
 .PARAMETER PgBin
   Pasta com postgres.exe, initdb.exe, pg_ctl.exe e psql.exe. Padrão: $env:NEUROTHAY_PG_BIN
   ou C:\Program Files\PostgreSQL\16\bin.
+
+.PARAMETER GtkBin
+  Pasta com as DLLs do Pango (libpango-1.0-0.dll) para o WeasyPrint. Padrão: $env:NEUROTHAY_GTK_BIN,
+  %LOCALAPPDATA%\NeuroThay\gtk\ucrt64\bin ou C:\msys64\ucrt64\bin; sem nenhuma, roda instalar-gtk.ps1.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File infra\scripts\windows\iniciar-local.ps1
 #>
 param(
     [string]$PgBin = $(if ($env:NEUROTHAY_PG_BIN) { $env:NEUROTHAY_PG_BIN } else { 'C:\Program Files\PostgreSQL\16\bin' }),
+    [string]$GtkBin = $env:NEUROTHAY_GTK_BIN,
     [int]$PgPorta = 55433,
     [switch]$SemNavegador
 )
@@ -43,6 +49,26 @@ $env:Path = (($extras | Where-Object { Test-Path $_ }) -join ';') + ';' + $env:P
 foreach ($cmd in 'uv', 'npm.cmd') {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "Comando '$cmd' não encontrado no PATH." }
 }
+
+# --- Bibliotecas do WeasyPrint (PDF dos relatórios; docs/12_ambiente_local.md, seção 12.6) ---
+$dll = 'libpango-1.0-0.dll'
+if ($GtkBin) {
+    Exigir (Join-Path $GtkBin $dll) "Pango ($dll) em -GtkBin/NEUROTHAY_GTK_BIN"
+} else {
+    $candidatas = @((Join-Path $base 'gtk\ucrt64\bin'), 'C:\msys64\ucrt64\bin', 'C:\msys64\mingw64\bin')
+    $GtkBin = $candidatas | Where-Object { Test-Path (Join-Path $_ $dll) } | Select-Object -First 1
+    if (-not $GtkBin) {
+        Passo 'Baixando as bibliotecas do WeasyPrint para os PDFs (só na primeira vez, cerca de 45 MB)'
+        try { & (Join-Path $PSScriptRoot 'instalar-gtk.ps1') -Destino (Join-Path $base 'gtk') }
+        catch {
+            throw ("Não foi possível baixar as bibliotecas do WeasyPrint ($_). Rode infra\scripts\windows\instalar-gtk.ps1 " +
+                'com internet, ou instale o MSYS2 (pacote mingw-w64-ucrt-x86_64-pango) e informe a pasta bin em -GtkBin.')
+        }
+        $GtkBin = $candidatas[0]
+    }
+}
+# Só o worker e os seeds geram PDF; a variável vale para os processos abertos daqui.
+$env:WEASYPRINT_DLL_DIRECTORIES = $GtkBin
 
 # --- PostgreSQL --------------------------------------------------------------------------
 if (-not (Test-Path (Join-Path $dados 'PG_VERSION'))) {
@@ -129,7 +155,7 @@ try {
 
 Passo 'Abrindo API, worker e frontend'
 $api = Janela 'API (porta 8000)' $backend 'uv run uvicorn neurothay.main:criar_app --factory --port 8000 --loop asyncio:SelectorEventLoop'
-$worker = Janela 'worker (e-mails)' $backend 'uv run python -m neurothay.worker'
+$worker = Janela 'worker (e-mails e PDFs)' $backend 'uv run python -m neurothay.worker'
 $web = Janela 'frontend (porta 3000)' $frontend 'npm.cmd run start'
 
 @{ postgres_dados = $dados; postgres_bin = $PgBin; janelas = @($api.Id, $worker.Id, $web.Id) } |
@@ -148,4 +174,5 @@ Write-Host '  Site ........ http://localhost:3000/login'
 Write-Host '  API ......... http://localhost:8000/v1/docs'
 Write-Host '  Senha dos usuários de demonstração: NeuroThay-dev-2026!'
 Write-Host '  Código de verificação: infra\scripts\windows\codigo-totp.ps1 <e-mail>'
+Write-Host "  PDFs dos relatórios: $(Join-Path $base 'arquivos')"
 Write-Host '  Para desligar: infra\scripts\windows\parar-local.ps1'
