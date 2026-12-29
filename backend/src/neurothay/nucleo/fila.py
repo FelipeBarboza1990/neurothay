@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 FILA_EMAILS: Final = "emails"
 FILA_AGENDA: Final = "agenda"
+FILA_RELATORIOS: Final = "relatorios"
 SCHEMA_FILA: Final = "procrastinate"
 
 

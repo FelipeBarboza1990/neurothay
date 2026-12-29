@@ -32,7 +32,6 @@ from neurothay.modulos.plano import servico as plano
 from neurothay.modulos.sessoes import evolucao
 from neurothay.modulos.sessoes.esquemas import (
     AutorObservacao,
-    Evolucao,
     Medida,
     MedidaEntrada,
     MotivoEntrada,
@@ -44,6 +43,9 @@ from neurothay.modulos.sessoes.esquemas import (
     Sessao,
     SessaoAtualizacao,
     SessaoEntrada,
+)
+from neurothay.modulos.sessoes.esquemas import (
+    Evolucao as Evolucao,  # reexportado: o relatório guarda os dados no mesmo formato
 )
 from neurothay.modulos.sessoes.modelos import ObservacaoProfissional, SessaoObjetivo
 from neurothay.modulos.sessoes.modelos import Sessao as SessaoModelo
@@ -684,7 +686,13 @@ async def obter_evolucao(
     comparar_de: date | None,
     comparar_ate: date | None,
     area_id: uuid.UUID | None,
+    somente_visiveis: bool = False,
+    auditar: bool = True,
 ) -> Evolucao:
+    """Painel de evolução. ``somente_visiveis`` (portal dos responsáveis): só os objetivos cuja
+    versão publicada mais recente está com ``visivel_responsaveis``, com todas as versões
+    deles; os demais não entram em nenhuma série, média, habilidade nem contagem.
+    ``auditar=False``: quem chama audita a própria ação (montagem do relatório)."""
     _validar_periodo(de, ate, "ate")
     if (comparar_de is None) != (comparar_ate is None):
         raise erro_campo("comparar_ate", "Informe o início e o fim do período de comparação.")
@@ -692,6 +700,13 @@ async def obter_evolucao(
     if comparar_de is not None and comparar_ate is not None:
         _validar_periodo(comparar_de, comparar_ate, "comparar_ate")
         comparacao = Periodo(de=comparar_de, ate=comparar_ate)
+    publicadas = await plano.objetivos_da_crianca(ctx.sessao, crianca_id)
+    if somente_visiveis:
+        mais_recente: dict[uuid.UUID, plano.ObjetivoVersao] = {}
+        for v in publicadas:  # em ordem de versão do plano: a última fica
+            mais_recente[v.objetivo_base_id] = v
+        liberados = {b for b, v in mais_recente.items() if v.visivel_responsaveis}
+        publicadas = [v for v in publicadas if v.objetivo_base_id in liberados]
     versoes = [
         evolucao.VersaoObjetivo(
             id=v.id,
@@ -709,7 +724,7 @@ async def obter_evolucao(
             ordem=v.ordem,
             habilidades=v.habilidades,
         )
-        for v in await plano.objetivos_da_crianca(ctx.sessao, crianca_id)
+        for v in publicadas
     ]
     contagem = {
         linha.status: linha.total
@@ -736,12 +751,13 @@ async def obter_evolucao(
         ),
         area_id,
     )
-    await ctx.auditar(
-        recurso_tipo="crianca",
-        recurso_id=crianca_id,
-        crianca_id=crianca_id,
-        detalhes={"comparacao": comparacao is not None},
-    )
+    if auditar:
+        await ctx.auditar(
+            recurso_tipo="crianca",
+            recurso_id=crianca_id,
+            crianca_id=crianca_id,
+            detalhes={"comparacao": comparacao is not None},
+        )
     return Evolucao.model_validate(
         {"periodo": Periodo(de=de, ate=ate), "comparacao": comparacao, **calculado}
     )

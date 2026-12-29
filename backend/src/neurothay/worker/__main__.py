@@ -9,14 +9,23 @@ worker alcança a tabela de tarefas da fila, e com 1 caso contrário.
 """
 
 import asyncio
+import os
 import sys
 
 import psycopg
 
 from neurothay.config import Config
+from neurothay.nucleo.armazenamento import criar_armazenamento
 from neurothay.nucleo.banco import criar_engines
+from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.email import criar_enviador
-from neurothay.nucleo.fila import FILA_AGENDA, FILA_EMAILS, conninfo, criar_app_fila
+from neurothay.nucleo.fila import (
+    FILA_AGENDA,
+    FILA_EMAILS,
+    FILA_RELATORIOS,
+    conninfo,
+    criar_app_fila,
+)
 from neurothay.nucleo.logs import configurar_logs
 from neurothay.worker.tarefas import CHAVE_RECURSOS, Recursos, registrar_tarefas
 
@@ -35,11 +44,18 @@ async def _executar(config: Config) -> None:
     engines = criar_engines(config, aplicacao="neurothay-worker")
     app = criar_app_fila(config.banco_url.get_secret_value())
     registrar_tarefas(app)
-    recursos = Recursos(config=config, engines=engines, enviador=criar_enviador(config))
+    recursos = Recursos(
+        config=config,
+        engines=engines,
+        enviador=criar_enviador(config),
+        # O worker só grava arquivos; quem assina as URLs de download é a API.
+        armazenamento=criar_armazenamento(config, chave_hmac=os.urandom(32)),
+        cifra=CifraCampos.da_config(config),
+    )
     try:
         async with app.open_async():
             await app.run_worker_async(
-                queues=[FILA_EMAILS, FILA_AGENDA],
+                queues=[FILA_EMAILS, FILA_AGENDA, FILA_RELATORIOS],
                 name="neurothay-worker",
                 delete_jobs="successful",
                 additional_context={CHAVE_RECURSOS: recursos},
