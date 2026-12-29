@@ -5,13 +5,14 @@ Este guia mostra como ligar o NeuroThay no seu computador e usar tudo o que já 
 - a gestão da equipe e das clínicas;
 - o cadastro da criança, com perfil, família, consentimentos e equipe;
 - profissionais, agenda, dashboard da clínica e "Meu dia";
-- plano terapêutico, registro de sessão e painel de evolução da criança.
+- plano terapêutico, registro de sessão e painel de evolução da criança;
+- relatórios em PDF, atividades para casa, comunicados e o portal dos pais (instalável no celular).
 
 **Todos os dados são fictícios.**
 
 > **Duas coisas diferentes com o mesmo nome:**
 > - O **protótipo online** (https://felipebarboza1990.github.io/neurothay/) mostra todas as telas planejadas, com dados de mentira e um login simulado. Serve para apresentar a ideia.
-> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 6). As telas que ainda não existem aparecem como "em breve".
+> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 7). As telas que ainda não existem aparecem como "em breve".
 
 ## 1. Ligar o sistema
 
@@ -33,7 +34,9 @@ powershell -ExecutionPolicy Bypass -File infra\scripts\windows\iniciar-local.ps1
 
 - Se o PostgreSQL estiver em outra pasta, acrescente `-PgBin "C:\caminho\para\bin"`.
 - **Na primeira vez** o comando leva alguns minutos: ele cria um banco próprio em `%LOCALAPPDATA%\NeuroThay`, instala as dependências, aplica as migrações e carrega os dados fictícios. Nas vezes seguintes, só religa tudo.
-- **Três janelas** se abrem: **API**, **worker** (e-mails) e **frontend**. Deixe-as abertas enquanto usa o sistema. O navegador abre sozinho em http://localhost:3000/login.
+- **Bibliotecas do PDF:** se ainda não estiverem instaladas, ele baixa sozinho, sem pedir permissão de administrador, as bibliotecas usadas para gerar os PDFs (cerca de 44 MB, para `%LOCALAPPDATA%\NeuroThay\gtk`). Se você já tem o MSYS2, ele usa `C:\msys64\ucrt64\bin`. Para outra pasta, use `-GtkBin "C:\...\bin"`.
+- Os arquivos gerados (PDFs dos relatórios) ficam em `%LOCALAPPDATA%\NeuroThay\arquivos`.
+- **Três janelas** se abrem: **API**, **worker** (e-mails e PDFs) e **frontend**. Deixe-as abertas enquanto usa o sistema. O navegador abre sozinho em http://localhost:3000/login.
 
 Para desligar:
 
@@ -106,7 +109,17 @@ Entre com `carla@clinica-alfa.example`. Como ela ainda não tem autenticador, o 
 Depois do código, o Fábio escolhe em qual clínica e com qual perfil vai trabalhar. Para trocar depois, use o seletor no menu lateral, sem precisar sair. Os dados de uma clínica **nunca** aparecem na outra.
 
 ### 4.5 Portal dos pais (Mariana)
-Entre com `mariana@clinica-alfa.example` e a senha, sem código. Ela vê o portal. Para sair, clique em **Conta** e depois em **Sair**.
+1. Entre com `mariana@clinica-alfa.example` e a senha, sem código. Ela vê só os próprios filhos (Lucas F.). Se tiver mais de um, aparece um seletor.
+2. As telas do portal:
+   - **Início:** próximas sessões, comunicados e novidades;
+   - **Agenda:** as sessões da criança;
+   - **Evolução:** só os objetivos que a equipe marcou como visíveis para a família;
+   - **Relatórios:** só os relatórios liberados, para baixar em PDF;
+   - **Atividades para casa**;
+   - **Comunicados:** podem ser marcados como lidos;
+   - **Observações para a equipe:** dá para retirar uma observação enviada.
+3. **Instalar no celular:** no navegador do celular, use "Adicionar à tela inicial". O portal **não guarda dados da criança no aparelho**: sem internet, aparece só um aviso. Isso protege a família que divide o celular.
+4. Para sair, clique em **Mais** e depois em **Sair**.
 
 ### 4.6 Operadora da plataforma
 1. Entre com `operador@neurothay.example`.
@@ -137,7 +150,7 @@ Na tela de login, clique em **Esqueci minha senha** e informe o e-mail. O link d
 ### 4.10 Termos e consentimentos
 1. **Termos (gestora):** em **Configurações** e depois **Termos**, publique uma nova versão de um termo de consentimento. A versão anterior passa a aparecer como substituída.
 2. **Consentimentos (aba da criança):** mostra quais termos cada responsável aceitou. É possível **revogar** em nome do representante legal, informando o motivo.
-3. **Registrar um consentimento novo ainda está desabilitado.** A lei pede o **termo assinado digitalizado** como prova, e o envio de documentos chega numa próxima etapa. No portal, o aceite eletrônico pelos pais vem na etapa 7. As crianças de demonstração já têm consentimento registrado.
+3. **Registrar um consentimento novo ainda está desabilitado.** A lei pede o **termo assinado digitalizado** como prova. O envio de documentos e o aceite eletrônico pelos pais no portal chegam na etapa 8. As crianças de demonstração já têm consentimento registrado.
 
 Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: quem tiver acesso direto ao banco não consegue lê-los. As telas mostram só os últimos dígitos do CPF.
 
@@ -206,6 +219,21 @@ Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: 
 4. As **observações dos profissionais** ficam na mesma aba. Quem escreveu pode invalidar a própria observação.
 5. Gestora e recepção não veem as abas clínicas (plano, sessões e evolução): esse conteúdo é só da equipe da criança.
 
+### 4.18 Relatórios (profissional da equipe)
+1. Como `ana@clinica-alfa.example`, abra **Lucas F. → Relatórios** e clique em **Novo relatório**. Escolha o período e, se quiser, um período de comparação.
+2. O sistema reúne **só os dados**: frequência, objetivos, gráficos e habilidades. **O texto é escrito pelo profissional**: o sistema não escreve conclusões.
+3. **Finalizar** trava o conteúdo, e o PDF é gerado em segundo plano. A tela se atualiza sozinha quando o PDF fica pronto.
+4. **Liberar aos responsáveis:** só quem escreveu o relatório pode liberar. A janela mostra quais responsáveis vão recebê-lo. A família recebe um e-mail só com o link do portal, sem conteúdo clínico, e o relatório aparece no portal.
+
+### 4.19 Família: atividades para casa e observações dos pais (profissional da equipe)
+Na aba **Família** da criança:
+- **Observações dos responsáveis:** o que os pais enviaram pelo portal.
+- **Atividades para casa:** título, instruções, frequência sugerida e, se quiser, o objetivo do plano. Marque **Publicar no portal** para a família ver a atividade, e use **Encerrar** quando ela não fizer mais sentido.
+
+### 4.20 Comunicados (gestora e recepção)
+1. Como `lia@clinica-alfa.example`, abra **Comunicados** e crie um rascunho para todos os responsáveis ou para as famílias de crianças escolhidas.
+2. **Publicar** envia um e-mail a cada família (só com o link do portal). A lista mostra "lido por X de Y".
+
 ## 5. Regras de segurança que você vai perceber
 
 | Situação | O que acontece |
@@ -220,8 +248,8 @@ Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: 
 ## 6. O que ainda não existe
 
 Os itens marcados "em breve" chegam nas próximas etapas:
-- **Etapa 7:** portal dos pais (incluindo a agenda e a evolução da criança) e relatórios em PDF.
-- **Envio de documentos:** termo assinado digitalizado, que libera o registro de consentimento pela equipe.
+- **Etapa 8 (segurança e LGPD):** envio de documentos (termo assinado digitalizado), aceite e revogação de consentimento pelo portal, pedidos do titular, exportação dos dados da criança, histórico de alterações e auditoria.
+- **Relatórios administrativos da gestora** (menu **Relatórios**).
 - **Controle financeiro:** fase 2.
 
 ## 7. Problemas comuns
@@ -233,3 +261,4 @@ Os itens marcados "em breve" chegam nas próximas etapas:
 | "Muitas tentativas" | Espere o tempo indicado |
 | A porta 3000 ou 8000 já está em uso | Rode `parar-local.ps1`, ou feche o programa que usa essas portas |
 | Quero refazer o primeiro acesso da Carla | Desligue, apague `%LOCALAPPDATA%\NeuroThay` e ligue de novo |
+| O PDF do relatório fica em "Gerando PDF…" | Confira se a janela **worker** está aberta. Se as bibliotecas do PDF não foram instaladas, rode `infra\scripts\windows\instalar-gtk.ps1` e ligue de novo |

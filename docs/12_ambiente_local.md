@@ -14,7 +14,8 @@ docker compose -f infra/docker-compose.yml --profile seeds run --rm seeds   # da
 |---|---|
 | Frontend | http://localhost:3000 |
 | API | http://localhost:8000/v1 (Swagger em http://localhost:8000/v1/docs) |
-| Mailpit (e-mails de convite e de redefinição de senha) | http://localhost:8025 |
+| Mailpit (e-mails de convite, de redefinição de senha e avisos de relatório e comunicado) | http://localhost:8025 |
+| MinIO/Silo (bucket privado `neurothay-documentos`: PDFs dos relatórios) | console em http://localhost:9001 (API S3 em http://localhost:9000) |
 | Worker | serviço `worker` (sem porta); logs: `docker compose -f infra/docker-compose.yml logs -f worker` |
 
 - Volume do PostgreSQL criado antes da etapa 3 não tem os logins `neurothay_api_auth` e `neurothay_api_plataforma`: recrie com `docker compose -f infra/docker-compose.yml down --volumes`.
@@ -23,7 +24,7 @@ docker compose -f infra/docker-compose.yml --profile seeds run --rm seeds   # da
 
 ## 12.1.1 Windows sem Docker (script)
 
-`infra/scripts/windows/iniciar-local.ps1` faz os passos da seção 12.2 sozinho. Ele cria um cluster próprio em `%LOCALAPPDATA%\NeuroThay` (porta 55433, autenticação `trust`, só local), aplica as migrações, cria os três logins, carrega os seeds, compila o frontend e abre API, worker (`NEUROTHAY_EMAIL_MODO=log`) e frontend em janelas próprias. `parar-local.ps1` desliga tudo, e `codigo-totp.ps1 <email>` mostra o código TOTP atual. O guia para quem vai usar o sistema está em [`13_tutorial.md`](13_tutorial.md).
+`infra/scripts/windows/iniciar-local.ps1` faz os passos da seção 12.2 sozinho. Ele cria um cluster próprio em `%LOCALAPPDATA%\NeuroThay` (porta 55433, autenticação `trust`, só local), aplica as migrações, cria os três logins, carrega os seeds, compila o frontend e abre API, worker (`NEUROTHAY_EMAIL_MODO=log`) e frontend em janelas próprias. Os PDFs dos relatórios ficam em `%LOCALAPPDATA%\NeuroThay\arquivos` e precisam das bibliotecas do WeasyPrint (seção 12.6): na primeira execução o script baixa essas bibliotecas sozinho (cerca de 45 MB, sem administrador). `parar-local.ps1` desliga tudo, e `codigo-totp.ps1 <email>` mostra o código TOTP atual. O guia para quem vai usar o sistema está em [`13_tutorial.md`](13_tutorial.md).
 
 ## 12.2 Sem Docker (backend direto na máquina)
 
@@ -50,7 +51,7 @@ Pré-requisitos: PostgreSQL 16 com um superusuário, [uv](https://docs.astral.sh
    uv run --env-file .env python -m neurothay.worker      # outro terminal
    ```
 
-   **Windows:** o psycopg assíncrono não funciona no laço de eventos padrão do Windows; acrescente `--loop asyncio:SelectorEventLoop` ao comando do `uvicorn`.
+   **Windows:** o psycopg assíncrono não funciona no laço de eventos padrão do Windows; acrescente `--loop asyncio:SelectorEventLoop` ao comando do `uvicorn`. O worker e os seeds geram PDFs: veja a seção 12.6 (`WEASYPRINT_DLL_DIRECTORIES`).
 
 4. Chaves fixas (opcional; evita perder as sessões a cada reinício): `uv run python -m neurothay.chaves` grava `.chaves/jwt-ed25519.pem` (fora do Git) e imprime as linhas `NEUROTHAY_JWT_CHAVE_PRIVADA`, `NEUROTHAY_CHAVE_TOTP` e `NEUROTHAY_CHAVE_CAMPOS` para o `.env`. **Atenção:** os seeds cifram os segredos TOTP e os campos `*_cifrado` (CPF, histórico de desenvolvimento, observações) com as mesmas chaves da API; se definir `NEUROTHAY_CHAVE_TOTP` ou `NEUROTHAY_CHAVE_CAMPOS`, rode os seeds com elas num banco novo.
 
@@ -98,3 +99,31 @@ Cada código vale uma vez: para entrar duas vezes no mesmo intervalo de 30 segun
 | 5 senhas ou códigos errados | Conta bloqueada por 1, 2, 4... minutos; a resposta é a mesma de senha errada | Esperar; ou recarregar os seeds num banco novo |
 | Convite ou redefinição de senha | O link chega ao Mailpit (http://localhost:8025) ou, com `NEUROTHAY_EMAIL_MODO=log`, ao log do worker | O worker precisa estar rodando |
 | 401 depois de reiniciar a API | A chave JWT efêmera mudou | Entrar de novo (ou fixar a chave, seção 12.2, passo 4) |
+| Relatório finalizado sem PDF (`pdf_disponivel` falso por muito tempo) | O worker não está rodando ou não acha as bibliotecas do WeasyPrint (erro `cannot load library` no log do worker) | Ligar o worker; no Windows, seção 12.6 |
+| Seeds avisam "PDF do relatório de demonstração não gerado" | Bibliotecas do WeasyPrint indisponíveis quando os seeds rodaram | Instalar (seção 12.6) e rodar os seeds de novo: só o PDF é gerado |
+
+## 12.6 Arquivos e PDFs dos relatórios
+
+O PDF do relatório é gerado pelo worker com o WeasyPrint (HTML e CSS para PDF, gráficos SVG do matplotlib) e gravado no armazenamento de arquivos, na chave `clinicas/<clinica_id>/<uuid>` (nunca o nome do arquivo ou da criança). O download é sempre uma URL temporária de 5 minutos, emitida só depois da checagem de permissão e da auditoria.
+
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `NEUROTHAY_ARMAZENAMENTO` | `local` | `s3` (Compose, homologação e produção; obrigatório fora de local/teste) ou `local` (pasta em disco) |
+| `NEUROTHAY_ARMAZENAMENTO_DIR` | `%LOCALAPPDATA%\NeuroThay\arquivos` (fora do Windows, `~/.local/share/neurothay/arquivos`) | Pasta do armazenamento local |
+| `NEUROTHAY_API_URL_PUBLICA` | `http://localhost:8000` | Base das URLs de download do armazenamento local (`GET /v1/arquivos/{token}`, token HMAC de 5 minutos) |
+| `NEUROTHAY_URL_ASSINADA_SEGUNDOS` | `300` | Validade das URLs de download |
+| `NEUROTHAY_S3_BUCKET` | (nenhum) | Bucket privado (obrigatório com `s3`) |
+| `NEUROTHAY_S3_ENDPOINT` / `NEUROTHAY_S3_ENDPOINT_PUBLICO` | (AWS) | Endpoint usado pela API e pelo worker (`http://minio:9000` no Compose) e o que vai nas URLs assinadas, alcançável pelo navegador (`http://localhost:9000`) |
+| `NEUROTHAY_S3_REGIAO` | `sa-east-1` | Região da assinatura |
+| `NEUROTHAY_S3_CHAVE_ACESSO` / `NEUROTHAY_S3_CHAVE_SECRETA` | (credencial do ambiente) | Só no MinIO local; na AWS vale o papel da tarefa |
+
+**Bibliotecas nativas do WeasyPrint.** O WeasyPrint usa Pango, HarfBuzz e fontconfig. Na imagem Docker e na CI elas vêm do `apt` (`libpango-1.0-0`, `libpangoft2-1.0-0`, `libharfbuzz-subset0`, fontes DejaVu). No Windows, sem administrador e sem instalar o MSYS2:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File infra\scripts\windows\instalar-gtk.ps1
+$env:WEASYPRINT_DLL_DIRECTORIES = "$env:LOCALAPPDATA\NeuroThay\gtk\ucrt64\bin"   # no terminal do worker e dos seeds
+```
+
+O script lê o índice do repositório UCRT64 do MSYS2, baixa o pacote do Pango e as dependências (27 pacotes), confere o SHA-256 de cada um e extrai só as DLLs e a configuração do fontconfig em `%LOCALAPPDATA%\NeuroThay\gtk` com o `tar.exe` do próprio Windows. O `iniciar-local.ps1` procura as DLLs em `-GtkBin`, `NEUROTHAY_GTK_BIN`, nessa pasta e em `C:\msys64\ucrt64\bin` (MSYS2 instalado), roda o script quando não acha nada e define `WEASYPRINT_DLL_DIRECTORIES` para o worker e os seeds. A API não precisa das DLLs (só o worker gera PDFs).
+
+**Seeds.** O relatório liberado de demonstração (dezembro de 2026, Lucas F. e Davi R.) tem o PDF gerado na hora, pelo mesmo código do worker, e gravado no armazenamento configurado; sem as bibliotecas do WeasyPrint os seeds avisam e seguem (rodar de novo gera só o PDF). Há também um rascunho do último trimestre do mesmo autor, com a estrutura sugerida.
