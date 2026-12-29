@@ -79,7 +79,7 @@ describe("CascaClinica", () => {
       "Meu dia",
       "Minha agenda",
       "Minhas crianças",
-      "Registrar sessãoem breve",
+      "Registrar sessão",
       "Profissionais",
       "Fundação",
     ]);

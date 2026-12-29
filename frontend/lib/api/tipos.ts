@@ -34,6 +34,22 @@ export type StatusAgendamento = Esquemas["StatusAgendamento"];
 export type SerieAgendamentoCriada = Esquemas["SerieAgendamentoCriada"];
 export type Indicadores = Esquemas["Indicadores"];
 export type MeuDia = Esquemas["MeuDia"];
+export type Area = Esquemas["Area"];
+export type Habilidade = Esquemas["Habilidade"];
+export type PlanoResumo = Esquemas["PlanoResumo"];
+export type Plano = Esquemas["Plano"];
+export type Objetivo = Esquemas["Objetivo"];
+export type ObjetivoEntrada = Esquemas["ObjetivoEntrada"];
+export type ItemPlano = Esquemas["ItemPlano"];
+export type ItemPlanoEntrada = Esquemas["ItemPlanoEntrada"];
+export type TipoItemPlano = ItemPlanoEntrada["tipo"];
+export type Medida = Esquemas["Medida"];
+export type Sessao = Esquemas["Sessao"];
+export type Observacao = Esquemas["Observacao"];
+export type Evolucao = Esquemas["Evolucao"];
+export type TipoMedida = ObjetivoEntrada["tipo_medida"];
+export type Horizonte = ObjetivoEntrada["horizonte"];
+export type StatusObjetivo = Objetivo["status"];
 
 export type Metodo = "get" | "post" | "put" | "patch" | "delete";
 
@@ -80,6 +96,8 @@ export type OpcoesChamada<Op> = ([ParametrosCaminho<Op>] extends [never]
     signal?: AbortSignal;
     /** ETag lido antes da edição, enviado em `If-Match` (a API responde 412 se o recurso mudou). */
     versao?: string;
+    /** Cabeçalhos extras da operação (ex.: `Idempotency-Key` em `POST /sessoes`). */
+    cabecalhos?: Record<string, string>;
   };
 
 /** Opções viram argumento opcional quando nada é obrigatório. */

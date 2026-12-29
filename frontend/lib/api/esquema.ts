@@ -825,7 +825,13 @@ export interface paths {
         /** Versões do plano (vigente, rascunho e anteriores) */
         get: operations["listarPlanos"];
         put?: never;
-        /** Cria rascunho de nova versão (vazio ou copiando o vigente) */
+        /**
+         * Cria rascunho de nova versão (vazio ou copiando o vigente)
+         * @description Nova versão = maior versão + 1. Com `copiar_vigente` (padrão) e um plano vigente, copia objetivos (mesmo
+         *     `objetivo_base_id`, status e habilidades), estratégias, adaptações e frequências. Já existe rascunho: 409
+         *     `conflito`. Conteúdo (objetivos e itens) só muda em rascunho: no vigente ou em versão fechada, 409
+         *     `plano_nao_editavel` (regra do banco).
+         */
         post: operations["criarRascunhoPlano"];
         delete?: never;
         options?: never;
@@ -860,7 +866,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revisão concluída; o rascunho vira vigente e a versão anterior fica congelada */
+        /**
+         * Revisão concluída; o rascunho vira vigente e a versão anterior fica congelada
+         * @description Só rascunho com pelo menos um objetivo (senão 409 ou 422). `vigente_desde` até hoje e depois do início da
+         *     versão vigente; `data_proxima_revisao` depois de `vigente_desde`. A versão vigente passa a `substituido`
+         *     com `vigente_ate` na véspera; quem publica fica como `revisado_por`.
+         */
         post: operations["publicarPlano"];
         delete?: never;
         options?: never;
@@ -1073,7 +1084,12 @@ export interface paths {
          * @description Exige `Idempotency-Key`. Repetir a mesma chave com o mesmo corpo devolve o mesmo status e corpo da
          *     primeira resposta, com o cabeçalho `Idempotent-Replayed: true`, sem duplicar o registro. Mesma chave
          *     com corpo diferente retorna 422 (`idempotencia_divergente`); mesma chave ainda em processamento
-         *     retorna 409 (`idempotencia_em_andamento`). Marca o agendamento como realizado.
+         *     retorna 409 (`idempotencia_em_andamento`); sem o cabeçalho, 400 (`requisicao_invalida`).
+         *     Só para atendimento do próprio profissional (senão 403 `sem_permissao`), de criança da sua equipe (403
+         *     `fora_da_equipe`), já iniciado e com status `agendado` ou `realizado`; falta, cancelamento, início no
+         *     futuro ou sessão já registrada para o agendamento retornam 409 (`conflito`). Um atendimento `agendado`
+         *     passa a `realizado` (evento `agendamento.status` na auditoria). A falta é registrada em
+         *     `POST /agendamentos/{id}/status`, sem sessão.
          */
         post: operations["registrarSessao"];
         delete?: never;
@@ -2365,17 +2381,23 @@ export interface components {
             versao: number;
             /** @enum {string} */
             status: "rascunho" | "vigente" | "substituido" | "encerrado";
+            /**
+             * Format: uuid
+             * @description Versão de que este rascunho partiu
+             */
+            plano_anterior_id: string | null;
             /** Format: date */
-            vigente_desde?: string | null;
+            vigente_desde: string | null;
             /** Format: date */
-            vigente_ate?: string | null;
+            vigente_ate: string | null;
             /** Format: date */
-            data_proxima_revisao?: string | null;
-            revisao_vencida?: boolean;
+            data_proxima_revisao: string | null;
+            /** @description Vigente com a data da próxima revisão já passada */
+            revisao_vencida: boolean;
             /** @description Nome do profissional que revisou */
-            revisado_por?: string | null;
+            revisado_por: string | null;
             /** Format: date-time */
-            revisado_em?: string | null;
+            revisado_em: string | null;
         };
         Plano: components["schemas"]["PlanoResumo"] & {
             crianca_id: components["schemas"]["Uuid"];
@@ -2384,6 +2406,11 @@ export interface components {
             adaptacoes: components["schemas"]["ItemPlano"][];
             frequencias: components["schemas"]["ItemPlano"][];
         };
+        /**
+         * @description Medida: `escala` exige `escala_min` < `escala_max` (0 a 100) e aceita `escala_rotulos` com chaves dentro da
+         *     escala; `percentual` e `frequencia` não levam campos de escala. `meta_valor` fica dentro da escala, de 0 a 100
+         *     no percentual e >= 0 na frequência. Sem `ordem`, o objetivo vai para o fim do plano.
+         */
         ObjetivoEntrada: {
             area_id: components["schemas"]["Uuid"];
             /** @enum {string} */
@@ -2412,20 +2439,67 @@ export interface components {
             visivel_responsaveis?: boolean;
             ordem?: number;
         };
-        ObjetivoAtualizacao: components["schemas"]["ObjetivoEntrada"] & {
+        /**
+         * @description Só os campos enviados mudam (enviar o mesmo valor não conta como alteração). `status = alcancado` sem
+         *     `alcancado_em` usa a data de hoje; sair de `alcancado` limpa a data.
+         */
+        ObjetivoAtualizacao: {
+            area_id?: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            horizonte?: "curto" | "medio" | "longo";
+            descricao?: string;
+            criterio_alcance?: string;
+            /** @enum {string} */
+            tipo_medida?: "escala" | "percentual" | "frequencia";
+            escala_min?: number | null;
+            escala_max?: number | null;
+            escala_rotulos?: {
+                [key: string]: string;
+            } | null;
+            meta_valor?: number | null;
+            /** Format: uuid */
+            profissional_responsavel_id?: string | null;
+            habilidade_ids?: components["schemas"]["Uuid"][];
+            visivel_responsaveis?: boolean;
+            ordem?: number;
             /** @enum {string} */
             status?: "em_andamento" | "alcancado" | "suspenso" | "reavaliar";
-            alcancado_em?: components["schemas"]["Data"];
+            /** Format: date */
+            alcancado_em?: string | null;
         };
-        Objetivo: components["schemas"]["ObjetivoEntrada"] & {
+        Objetivo: {
             id: components["schemas"]["Uuid"];
             objetivo_base_id: components["schemas"]["Uuid"];
+            area_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            horizonte: "curto" | "medio" | "longo";
+            descricao: string;
+            criterio_alcance: string;
+            /** @enum {string} */
+            tipo_medida: "escala" | "percentual" | "frequencia";
+            escala_min: number | null;
+            escala_max: number | null;
+            escala_rotulos: {
+                [key: string]: string;
+            } | null;
+            meta_valor: number | null;
+            /** Format: uuid */
+            profissional_responsavel_id: string | null;
+            habilidade_ids: components["schemas"]["Uuid"][];
+            visivel_responsaveis: boolean;
+            ordem: number;
             /** @enum {string} */
             status: "em_andamento" | "alcancado" | "suspenso" | "reavaliar";
             /** Format: date */
-            alcancado_em?: string | null;
-            estrategias?: components["schemas"]["ItemPlano"][];
+            alcancado_em: string | null;
+            /** @description Estratégias ligadas a este objetivo */
+            estrategias: components["schemas"]["ItemPlano"][];
         };
+        /**
+         * @description `estrategia`: `descricao` (obrigatória) e `objetivo_id` (opcional, do mesmo plano; sem ele, estratégia geral).
+         *     `adaptacao`: `descricao` (obrigatória) e `contexto`. `frequencia`: `profissao`, `sessoes_por_semana` e
+         *     `duracao_minutos` (obrigatórios) e `profissional_id`. Campo de outro tipo: 422.
+         */
         ItemPlanoEntrada: {
             /** @enum {string} */
             tipo: "estrategia" | "adaptacao" | "frequencia";
@@ -2436,13 +2510,25 @@ export interface components {
             contexto?: string;
             profissao?: components["schemas"]["Profissao"];
             profissional_id?: components["schemas"]["Uuid"];
-            /** @description Só para frequência */
+            /** @description Só para frequência (0.5 = quinzenal) */
             sessoes_por_semana?: number;
             /** @description Só para frequência */
             duracao_minutos?: number;
         };
-        ItemPlano: components["schemas"]["ItemPlanoEntrada"] & {
+        /** @description Campos que não se aplicam ao tipo vêm nulos. */
+        ItemPlano: {
             id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            tipo: "estrategia" | "adaptacao" | "frequencia";
+            descricao: string | null;
+            /** Format: uuid */
+            objetivo_id: string | null;
+            contexto: string | null;
+            profissao: components["schemas"]["Profissao"] | null;
+            /** Format: uuid */
+            profissional_id: string | null;
+            sessoes_por_semana: number | null;
+            duracao_minutos: number | null;
         };
         AgendamentoEntrada: {
             crianca_id: components["schemas"]["Uuid"];
@@ -2516,14 +2602,30 @@ export interface components {
                 motivo: "profissional_ocupado" | "sala_ocupada";
             }[];
         };
+        /**
+         * @description Uma medida por objetivo, só de objetivos `em_andamento` ou `reavaliar` do plano vigente. `escala`: nível
+         *     inteiro entre `escala_min` e `escala_max`; `percentual`: 0 a 100, ou `acertos` e `tentativas` (a API calcula
+         *     o valor, com 2 casas, e ignora `valor`); `frequencia`: inteiro >= 0. Fora da regra: 422 com o campo
+         *     `medidas[i].valor` (ou `.objetivo_id`, `.acertos`, `.tentativas`).
+         */
         Medida: {
             objetivo_id: components["schemas"]["Uuid"];
-            /** @description Interpretado conforme o tipo_medida do objetivo */
-            valor: number;
+            /** @description Interpretado conforme o tipo_medida do objetivo; obrigatório sem acertos/tentativas */
+            valor?: number;
             /** @description Só para percentual; a API calcula o valor */
             acertos?: number;
             tentativas?: number;
             observacao?: string;
+        };
+        MedidaRegistrada: {
+            objetivo_id: components["schemas"]["Uuid"];
+            valor: number;
+            acertos: number | null;
+            tentativas: number | null;
+            observacao: string | null;
+            objetivo_descricao: string;
+            /** @enum {string} */
+            tipo_medida: "escala" | "percentual" | "frequencia";
         };
         SessaoEntrada: {
             agendamento_id: components["schemas"]["Uuid"];
@@ -2542,11 +2644,15 @@ export interface components {
              */
             finalizar?: boolean;
         };
+        /**
+         * @description Só o autor edita. Só os campos enviados mudam; `medidas` substitui o conjunto inteiro (objetivos já medidos na
+         *     sessão continuam aceitos mesmo depois de uma nova versão do plano). Sessão invalidada: 409.
+         */
         SessaoAtualizacao: {
             atividades?: string[];
             medidas?: components["schemas"]["Medida"][];
-            observacoes?: string;
-            /** @description Obrigatório ao alterar sessão finalizada */
+            observacoes?: string | null;
+            /** @description Obrigatório ao alterar sessão finalizada (vai para a auditoria) */
             motivo_alteracao?: string;
         };
         Sessao: {
@@ -2554,19 +2660,18 @@ export interface components {
             agendamento_id: components["schemas"]["Uuid"];
             crianca_id: components["schemas"]["Uuid"];
             profissional_id: components["schemas"]["Uuid"];
+            profissional_nome: string;
+            profissao: components["schemas"]["Profissao"];
             realizada_em: components["schemas"]["DataHora"];
-            atividades?: string[];
-            medidas: (components["schemas"]["Medida"] & {
-                objetivo_descricao?: string;
-                /** @enum {string} */
-                tipo_medida?: "escala" | "percentual" | "frequencia";
-            })[];
-            observacoes?: string | null;
+            atividades: string[];
+            medidas: components["schemas"]["MedidaRegistrada"][];
+            /** @description Decifrada só no detalhe (GET/PATCH/POST); nula na lista */
+            observacoes: string | null;
             /** @enum {string} */
             status: "rascunho" | "finalizada" | "invalidada";
             /** Format: date-time */
-            finalizada_em?: string | null;
-            motivo_invalidacao?: string | null;
+            finalizada_em: string | null;
+            motivo_invalidacao: string | null;
         };
         MotivoEntrada: {
             motivo: string;
@@ -2582,7 +2687,12 @@ export interface components {
                 nome: string;
                 /** @enum {string} */
                 tipo: "profissional" | "responsavel";
-                profissao?: components["schemas"]["Profissao"];
+                profissao?: components["schemas"]["Profissao"] | null;
+                /**
+                 * Format: uuid
+                 * @description Autor profissional (quem pode invalidar)
+                 */
+                profissional_id?: string | null;
             };
             texto: string;
             data_referencia: components["schemas"]["Data"];
@@ -2593,47 +2703,68 @@ export interface components {
         PontoSerie: {
             data: components["schemas"]["Data"];
             valor: number;
-            sessao_id?: components["schemas"]["Uuid"];
+            sessao_id: components["schemas"]["Uuid"];
         };
+        /**
+         * @description Só sessões finalizadas entram; um ponto por sessão (data local da sessão). Médias: média simples dos pontos do
+         *     período, com 2 casas; `delta` = `media_periodo` - `media_comparacao` (nulo se faltar uma). Habilidades: cada
+         *     medida normalizada de 0 a 100 (escala: posição entre mínimo e máximo; percentual: o valor; frequência: valor
+         *     / meta, até 100, e fora do cálculo sem meta), média por sessão. Objetivos: os do plano vigente e os que têm
+         *     medida em algum dos períodos, com os dados da versão publicada mais recente. Frequência: agendamentos que
+         *     começam no período (`previstas` = realizados + faltas + ainda agendados; `taxa_presenca` = realizadas /
+         *     (realizadas + faltas) x 100, 1 casa, nula sem nenhum dos dois). `contagem_objetivos`: status dos objetivos
+         *     do plano vigente. Período de até 3 anos; `comparar_de` e `comparar_ate` vão juntos. Sem interpretação em
+         *     texto: só números.
+         */
         Evolucao: {
             periodo: {
                 de: components["schemas"]["Data"];
                 ate: components["schemas"]["Data"];
             };
+            comparacao: {
+                de: components["schemas"]["Data"];
+                ate: components["schemas"]["Data"];
+            } | null;
             /** @description Agrupados por objetivo_base_id, atravessando versões do plano */
             objetivos: {
                 objetivo_base_id: components["schemas"]["Uuid"];
+                objetivo_id: components["schemas"]["Uuid"];
                 descricao: string;
-                area?: string;
+                area_id: components["schemas"]["Uuid"];
+                area: string;
                 /** @enum {string} */
                 tipo_medida: "escala" | "percentual" | "frequencia";
-                escala_min?: number | null;
-                escala_max?: number | null;
-                meta_valor?: number | null;
+                escala_min: number | null;
+                escala_max: number | null;
+                meta_valor: number | null;
                 /** @enum {string} */
                 status: "em_andamento" | "alcancado" | "suspenso" | "reavaliar";
                 serie: components["schemas"]["PontoSerie"][];
-                media_periodo?: number | null;
-                media_comparacao?: number | null;
+                media_periodo: number | null;
+                media_comparacao: number | null;
+                delta: number | null;
             }[];
             /** @description Média normalizada (0 a 100) dos objetivos ligados a cada habilidade */
             habilidades: {
                 habilidade_id: components["schemas"]["Uuid"];
                 nome: string;
                 serie: components["schemas"]["PontoSerie"][];
+                media_periodo: number | null;
+                media_comparacao: number | null;
+                delta: number | null;
             }[];
             frequencia: {
                 previstas: number;
                 realizadas: number;
                 faltas: number;
                 canceladas: number;
-                taxa_presenca?: number;
+                taxa_presenca: number | null;
             };
             contagem_objetivos: {
-                em_andamento?: number;
-                alcancado?: number;
-                suspenso?: number;
-                reavaliar?: number;
+                em_andamento: number;
+                alcancado: number;
+                suspenso: number;
+                reavaliar: number;
             };
         };
         AtividadeCasaEntrada: {

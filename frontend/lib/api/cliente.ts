@@ -29,6 +29,7 @@ type OpcoesBrutas = {
   corpo?: unknown;
   signal?: AbortSignal;
   versao?: string;
+  cabecalhos?: Record<string, string>;
 };
 
 /**
@@ -172,7 +173,7 @@ export class ClienteApi {
   async #requisicao(
     metodo: Metodo,
     caminho: string,
-    { caminho: parametros, consulta, corpo, signal, versao }: OpcoesBrutas,
+    { caminho: parametros, consulta, corpo, signal, versao, cabecalhos: extras }: OpcoesBrutas,
     token: string | null,
   ): Promise<Response> {
     const trecho = caminho.replace(/\{(\w+)\}/g, (_, nome: string) =>
@@ -183,6 +184,7 @@ export class ClienteApi {
       if (valor !== undefined) url.searchParams.set(nome, String(valor));
     }
     const cabecalhos: Record<string, string> = {
+      ...extras,
       accept: "application/json, application/problem+json",
     };
     if (corpo !== undefined) cabecalhos["content-type"] = "application/json";

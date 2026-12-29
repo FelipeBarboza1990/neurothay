@@ -7,6 +7,9 @@ import { AbaConsentimentos } from "@/components/criancas/aba-consentimentos";
 import { AbaEquipe } from "@/components/criancas/aba-equipe";
 import { AbaFamilia } from "@/components/criancas/aba-familia";
 import { AbaVisaoGeral } from "@/components/criancas/aba-visao-geral";
+import { AbaEvolucao } from "@/components/evolucao/aba-evolucao";
+import { AbaPlano } from "@/components/plano/aba-plano";
+import { AbaSessoes } from "@/components/sessoes/aba-sessoes";
 import { Aba, Abas, ListaAbas, PainelAba } from "@/components/ui/abas";
 import { Aviso } from "@/components/ui/aviso";
 import { Icone } from "@/components/ui/icone";
@@ -21,20 +24,17 @@ import { formatarData, hojeIso, iniciais, textoIdade } from "@/lib/formatos";
 export type CriancaVersionada = { dados: Crianca; versao: string | undefined };
 export type PerfilVersionado = { dados: PerfilClinico; versao: string | undefined };
 
-/** Abas que chegam nas próximas etapas: desativadas e no fim da lista, para as abas que já funcionam caberem primeiro na tela. */
-const ABAS_FUTURAS = [
-  { valor: "plano", rotulo: "Plano terapêutico" },
-  { valor: "evolucao", rotulo: "Evolução" },
-  { valor: "sessoes", rotulo: "Sessões" },
-  { valor: "relatorios", rotulo: "Relatórios" },
-] as const;
+/** Abas de cadastro (todos os perfis da equipe da clínica). */
+const ABAS_CADASTRO = ["visao", "familia", "consentimentos", "equipe"] as const;
+/** Abas clínicas: só o profissional da equipe as vê (gestor e recepção nem recebem os dados). */
+const ABAS_CLINICAS = ["plano", "evolucao", "sessoes"] as const;
 
 /**
  * Perfil da criança (prototipo/crianca.html): cabeçalho fixo com nome, idade e responsável
  * legal (e, para o profissional da equipe, o alerta sensorial e "O que ajuda"), e as abas.
  * Gestor e recepção nunca recebem nem desenham dados clínicos.
  */
-export function PerfilCrianca({ id }: { id: string }) {
+export function PerfilCrianca({ id, abaInicial }: { id: string; abaInicial?: string | undefined }) {
   const { cliente, sessao } = useSessao();
   const perfil = sessao.estado === "autenticado" ? sessao.perfil : null;
   const clinico = vePerfilClinico(perfil);
@@ -81,6 +81,7 @@ export function PerfilCrianca({ id }: { id: string }) {
       dados={crianca.dados.dados}
       responsaveis={responsaveis}
       perfilClinico={clinico ? perfilClinico : null}
+      abaInicial={abaInicial}
     />
   );
 }
@@ -122,6 +123,7 @@ function ConteudoPerfil({
   dados,
   responsaveis,
   perfilClinico,
+  abaInicial,
 }: {
   id: string;
   perfil: PerfilSessao | null;
@@ -129,8 +131,15 @@ function ConteudoPerfil({
   dados: Crianca;
   responsaveis: Recurso<readonly CriancaResponsavel[]>;
   perfilClinico: Recurso<PerfilVersionado> | null;
+  /** Aba aberta ao chegar (`?aba=sessoes`), se o perfil puder vê-la. */
+  abaInicial: string | undefined;
 }) {
-  const [aba, setAba] = useState("visao");
+  const permitidas: readonly string[] = perfilClinico
+    ? [...ABAS_CADASTRO, ...ABAS_CLINICAS]
+    : ABAS_CADASTRO;
+  const [aba, setAba] = useState(
+    abaInicial && permitidas.includes(abaInicial) ? abaInicial : "visao",
+  );
   const hoje = hojeIso();
   const ativos = (responsaveis.dados ?? []).filter((v) => vinculoAtivo(v, hoje));
   const legais = ativos.filter((v) => v.representante_legal);
@@ -220,11 +229,16 @@ function ConteudoPerfil({
             <Aba value="familia">Família</Aba>
             <Aba value="consentimentos">Consentimentos</Aba>
             <Aba value="equipe">Equipe</Aba>
-            {ABAS_FUTURAS.map((futura) => (
-              <Aba key={futura.valor} value={futura.valor} disabled className="opacity-70">
-                {futura.rotulo} <span className="text-mini font-normal">(em breve)</span>
-              </Aba>
-            ))}
+            {perfilClinico ? (
+              <>
+                <Aba value="plano">Plano terapêutico</Aba>
+                <Aba value="evolucao">Evolução</Aba>
+                <Aba value="sessoes">Sessões</Aba>
+                <Aba value="relatorios" disabled className="opacity-70">
+                  Relatórios <span className="text-mini font-normal">(em breve)</span>
+                </Aba>
+              </>
+            ) : null}
           </ListaAbas>
         </div>
 
@@ -246,6 +260,19 @@ function ConteudoPerfil({
         <PainelAba value="equipe">
           <AbaEquipe id={id} perfil={perfil} />
         </PainelAba>
+        {perfilClinico ? (
+          <>
+            <PainelAba value="plano">
+              <AbaPlano criancaId={id} nomeCrianca={nomeExibido} />
+            </PainelAba>
+            <PainelAba value="evolucao">
+              <AbaEvolucao criancaId={id} />
+            </PainelAba>
+            <PainelAba value="sessoes">
+              <AbaSessoes criancaId={id} />
+            </PainelAba>
+          </>
+        ) : null}
       </Abas>
     </div>
   );

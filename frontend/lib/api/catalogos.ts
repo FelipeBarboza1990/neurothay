@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 
 import { listarTodos } from "@/lib/api/listar-todos";
-import type { Crianca, Profissional, Sala } from "@/lib/api/tipos";
+import type { Area, Crianca, Habilidade, MembroEquipe, Profissional, Sala } from "@/lib/api/tipos";
 import { useRecurso, type Recurso } from "@/lib/api/use-recurso";
 import { useSessao } from "@/lib/autenticacao/sessao";
 
@@ -48,6 +48,40 @@ export function useCriancasAtivas(): Recurso<readonly Crianca[]> {
           }),
         ),
       [cliente],
+    ),
+  );
+}
+
+/** Áreas de desenvolvimento da clínica (ativas e inativas). */
+export function useAreas(): Recurso<readonly Area[]> {
+  const { cliente } = useSessao();
+  return useRecurso<readonly Area[]>(
+    useCallback(
+      async (signal: AbortSignal) => (await cliente.get("/areas", { signal })).dados,
+      [cliente],
+    ),
+  );
+}
+
+/** Catálogo de habilidades da clínica (ativas e inativas). */
+export function useHabilidades(): Recurso<readonly Habilidade[]> {
+  const { cliente } = useSessao();
+  return useRecurso<readonly Habilidade[]>(
+    useCallback(
+      async (signal: AbortSignal) => (await cliente.get("/habilidades", { signal })).dados,
+      [cliente],
+    ),
+  );
+}
+
+/** Equipe de atendimento da criança (nomes dos profissionais em planos e sessões). */
+export function useEquipe(criancaId: string): Recurso<readonly MembroEquipe[]> {
+  const { cliente } = useSessao();
+  return useRecurso<readonly MembroEquipe[]>(
+    useCallback(
+      async (signal: AbortSignal) =>
+        (await cliente.get("/criancas/{id}/equipe", { caminho: { id: criancaId }, signal })).dados,
+      [cliente, criancaId],
     ),
   );
 }

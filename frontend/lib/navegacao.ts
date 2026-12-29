@@ -46,7 +46,12 @@ export const MENUS_POR_PERFIL: Record<PerfilCasca, readonly ItemNavegacao[]> = {
     { id: "meu-dia", rotulo: "Meu dia", icone: "inicio", href: "/meu-dia" },
     { id: "agenda", rotulo: "Minha agenda", icone: "agenda", href: "/agenda" },
     { id: "criancas", rotulo: "Minhas crianças", icone: "pessoas", href: "/pacientes" },
-    { id: "registrar", rotulo: "Registrar sessão", icone: "registrar" },
+    {
+      id: "registrar",
+      rotulo: "Registrar sessão",
+      icone: "registrar",
+      href: "/registrar-sessao",
+    },
     { id: "profissionais", rotulo: "Profissionais", icone: "pessoa", href: "/profissionais" },
     ITEM_FUNDACAO,
   ],
