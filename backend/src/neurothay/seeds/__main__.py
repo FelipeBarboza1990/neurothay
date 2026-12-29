@@ -9,8 +9,10 @@ Precisa de duas URLs:
 
 As demais variáveis da API (``NEUROTHAY_BANCO_URL_AUTH``, ``..._PLATAFORMA``) também são
 lidas pela configuração; ``NEUROTHAY_CHAVE_TOTP`` e ``NEUROTHAY_CHAVE_CAMPOS``, se definidas,
-cifram os segredos TOTP e os campos ``*_cifrado`` (têm de ser as mesmas da API). No fim,
-imprime os usuários de demonstração e os segredos TOTP.
+cifram os segredos TOTP e os campos ``*_cifrado`` (têm de ser as mesmas da API). O PDF do
+relatório liberado de demonstração vai para o armazenamento configurado
+(``NEUROTHAY_ARMAZENAMENTO``; no Windows sem Docker, a pasta local) e precisa das bibliotecas
+nativas do WeasyPrint. No fim, imprime os usuários de demonstração e os segredos TOTP.
 
 Recusa rodar com ``NEUROTHAY_AMBIENTE=producao``.
 """
@@ -23,6 +25,7 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from neurothay.config import Config
+from neurothay.nucleo.armazenamento import criar_armazenamento
 from neurothay.nucleo.banco import criar_engine
 from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.seguranca import CifraTotp
@@ -46,6 +49,8 @@ async def _executar(config: Config, url_admin: str) -> None:
             engine_admin,
             cifra=CifraTotp.da_config(config),
             campos=CifraCampos.da_config(config),
+            # Os seeds só gravam o PDF do relatório liberado; URLs de download são da API.
+            armazenamento=criar_armazenamento(config, chave_hmac=os.urandom(32)),
         )
         for c in CLINICAS:
             situacao = "carregada" if gravadas[c.nome] else "já existia (pulada)"
