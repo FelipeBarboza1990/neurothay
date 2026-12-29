@@ -6,6 +6,10 @@ describe("podeAcessar", () => {
   it.each([
     ["gestor", "/", true],
     ["gestor", "/equipe", true],
+    ["gestor", "/comunicados", true],
+    ["recepcao", "/comunicados", true],
+    ["profissional", "/comunicados", false],
+    ["responsavel", "/comunicados", false],
     ["gestor", "/agenda", true],
     ["gestor", "/portal", false],
     ["gestor", "/plataforma", false],

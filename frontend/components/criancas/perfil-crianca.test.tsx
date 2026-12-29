@@ -53,7 +53,11 @@ describe("PerfilCrianca — recepção", () => {
     for (const aba of [/Plano terapêutico/, /Evolução/, /Sessões/, /Relatórios/]) {
       expect(screen.queryByRole("tab", { name: aba })).not.toBeInTheDocument();
     }
-    expect(api.chamadas.some((c) => /planos|evolucao|sessoes/.test(c.caminho))).toBe(false);
+    expect(
+      api.chamadas.some((c) =>
+        /planos|evolucao|sessoes|relatorios|atividades|observacoes/.test(c.caminho),
+      ),
+    ).toBe(false);
     expect(await violacoesAxe(container)).toEqual([]);
   });
 
@@ -301,6 +305,7 @@ describe("PerfilCrianca — abas clínicas", () => {
     );
     expect(screen.getByRole("tab", { name: "Plano terapêutico" })).toBeEnabled();
     expect(screen.getByRole("tab", { name: "Evolução" })).toBeEnabled();
+    expect(screen.getByRole("tab", { name: "Relatórios" })).toBeEnabled();
     expect(
       await screen.findByText("Nenhuma sessão registrada com estes filtros."),
     ).toBeInTheDocument();
@@ -317,7 +322,9 @@ describe("PerfilCrianca — abas clínicas", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.queryByRole("tab", { name: /Plano|Evolução|Sessões/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: /Plano|Evolução|Sessões|Relatórios/ }),
+    ).not.toBeInTheDocument();
     expect(api.chamadas.some((c) => /planos|evolucao|sessoes|perfil-clinico/.test(c.caminho))).toBe(
       false,
     );
@@ -429,5 +436,39 @@ describe("PerfilCrianca — equipe sem a lista de profissionais", () => {
     expect(api.doCaminho("POST", `${BASE}/equipe`)[0]?.corpo).toMatchObject({
       profissional_id: id,
     });
+  });
+});
+
+describe("PerfilCrianca — Família para a equipe clínica", () => {
+  it("profissional vê as observações dos responsáveis e as atividades para casa", async () => {
+    const usuario = userEvent.setup();
+    const api = criarApiFalsa({
+      ...rotasSessao("profissional"),
+      [`GET ${BASE}`]: json(CRIANCA),
+      [`GET ${BASE}/responsaveis`]: json({ dados: [MAE] }),
+      [`GET ${BASE}/perfil-clinico`]: json(PERFIL_CLINICO),
+      [`GET ${BASE}/planos`]: json({ dados: [] }),
+      [`GET ${BASE}/atividades-casa`]: json({ dados: [] }),
+      [`GET ${BASE}/observacoes-responsaveis`]: json({
+        dados: [
+          {
+            id: "or-1",
+            crianca_id: ID_CRIANCA,
+            autor: { nome: "Mariana Ferreira", tipo: "responsavel" },
+            texto: "Pediu água sozinho no almoço.",
+            data_referencia: "2026-03-08",
+            criado_em: "2026-03-08T15:00:00-03:00",
+          },
+        ],
+        paginacao: { proximo_cursor: null },
+      }),
+    });
+    const { container } = renderComSessao(<PerfilCrianca id={ID_CRIANCA} />, api.cliente);
+    await usuario.click(await screen.findByRole("tab", { name: "Família" }));
+    const obs = await screen.findByRole("region", { name: "Observações dos responsáveis" });
+    expect(await within(obs).findByText("Pediu água sozinho no almoço.")).toBeInTheDocument();
+    expect(within(obs).getByText("08/03/2026 · Mariana Ferreira")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma atividade para casa ainda.")).toBeInTheDocument();
+    expect(await violacoesAxe(container)).toEqual([]);
   });
 });

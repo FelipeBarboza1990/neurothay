@@ -42,6 +42,7 @@ const PERFIS_POR_ROTA: readonly (readonly [string, readonly PerfilSessao[]])[] =
   ["/profissionais", PERFIS_EQUIPE],
   ["/meu-dia", ["profissional"]],
   ["/registrar-sessao", ["profissional"]],
+  ["/comunicados", ["gestor", "recepcao"]],
   ["/fundacao", PERFIS_EQUIPE],
   ["/portal", ["responsavel"]],
   ["/plataforma", ["operador"]],

@@ -27,6 +27,7 @@ export const MENUS_POR_PERFIL: Record<PerfilCasca, readonly ItemNavegacao[]> = {
     { id: "pacientes", rotulo: "Pacientes", icone: "pessoas", href: "/pacientes" },
     { id: "profissionais", rotulo: "Profissionais", icone: "pessoa", href: "/profissionais" },
     { id: "equipe", rotulo: "Equipe", icone: "cracha", href: "/equipe" },
+    { id: "comunicados", rotulo: "Comunicados", icone: "mensagem", href: "/comunicados" },
     { id: "relatorios", rotulo: "Relatórios", icone: "documento" },
     {
       id: "configuracoes",
@@ -40,6 +41,7 @@ export const MENUS_POR_PERFIL: Record<PerfilCasca, readonly ItemNavegacao[]> = {
     { id: "agenda", rotulo: "Agenda", icone: "agenda", href: "/agenda" },
     { id: "pacientes", rotulo: "Pacientes", icone: "pessoas", href: "/pacientes" },
     { id: "profissionais", rotulo: "Profissionais", icone: "pessoa", href: "/profissionais" },
+    { id: "comunicados", rotulo: "Comunicados", icone: "mensagem", href: "/comunicados" },
     ITEM_FUNDACAO,
   ],
   profissional: [
@@ -61,8 +63,8 @@ export const MENUS_POR_PERFIL: Record<PerfilCasca, readonly ItemNavegacao[]> = {
 /** Barra do portal dos responsáveis, na ordem do protótipo (prototipo/assets/app.js, PORTAL). */
 export const MENU_PORTAL: readonly ItemNavegacao[] = [
   { id: "inicio", rotulo: "Início", icone: "inicio", href: "/portal" },
-  { id: "agenda", rotulo: "Agenda", icone: "agenda" },
-  { id: "evolucao", rotulo: "Evolução", icone: "grafico" },
-  { id: "atividades", rotulo: "Atividades", icone: "tarefas" },
-  { id: "mais", rotulo: "Mais", icone: "menu" },
+  { id: "agenda", rotulo: "Agenda", icone: "agenda", href: "/portal/agenda" },
+  { id: "evolucao", rotulo: "Evolução", icone: "grafico", href: "/portal/evolucao" },
+  { id: "atividades", rotulo: "Atividades", icone: "tarefas", href: "/portal/atividades" },
+  { id: "mais", rotulo: "Mais", icone: "menu", href: "/portal/mais" },
 ];

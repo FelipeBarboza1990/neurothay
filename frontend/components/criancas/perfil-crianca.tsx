@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 
+import { SecaoAtividades } from "@/components/atividades/secao-atividades";
 import { AbaConsentimentos } from "@/components/criancas/aba-consentimentos";
 import { AbaEquipe } from "@/components/criancas/aba-equipe";
 import { AbaFamilia } from "@/components/criancas/aba-familia";
 import { AbaVisaoGeral } from "@/components/criancas/aba-visao-geral";
+import { ObservacoesResponsaveis } from "@/components/criancas/observacoes-responsaveis";
 import { AbaEvolucao } from "@/components/evolucao/aba-evolucao";
 import { AbaPlano } from "@/components/plano/aba-plano";
+import { AbaRelatorios } from "@/components/relatorios/aba-relatorios";
 import { AbaSessoes } from "@/components/sessoes/aba-sessoes";
 import { Aba, Abas, ListaAbas, PainelAba } from "@/components/ui/abas";
 import { Aviso } from "@/components/ui/aviso";
@@ -27,7 +30,7 @@ export type PerfilVersionado = { dados: PerfilClinico; versao: string | undefine
 /** Abas de cadastro (todos os perfis da equipe da clínica). */
 const ABAS_CADASTRO = ["visao", "familia", "consentimentos", "equipe"] as const;
 /** Abas clínicas: só o profissional da equipe as vê (gestor e recepção nem recebem os dados). */
-const ABAS_CLINICAS = ["plano", "evolucao", "sessoes"] as const;
+const ABAS_CLINICAS = ["plano", "evolucao", "sessoes", "relatorios"] as const;
 
 /**
  * Perfil da criança (prototipo/crianca.html): cabeçalho fixo com nome, idade e responsável
@@ -234,9 +237,7 @@ function ConteudoPerfil({
                 <Aba value="plano">Plano terapêutico</Aba>
                 <Aba value="evolucao">Evolução</Aba>
                 <Aba value="sessoes">Sessões</Aba>
-                <Aba value="relatorios" disabled className="opacity-70">
-                  Relatórios <span className="text-mini font-normal">(em breve)</span>
-                </Aba>
+                <Aba value="relatorios">Relatórios</Aba>
               </>
             ) : null}
           </ListaAbas>
@@ -253,6 +254,12 @@ function ConteudoPerfil({
         </PainelAba>
         <PainelAba value="familia">
           <AbaFamilia id={id} perfil={perfil} responsaveis={responsaveis} />
+          {perfilClinico ? (
+            <div className="mt-6 grid gap-6 desktop:grid-cols-2">
+              <ObservacoesResponsaveis criancaId={id} />
+              <SecaoAtividades criancaId={id} />
+            </div>
+          ) : null}
         </PainelAba>
         <PainelAba value="consentimentos">
           <AbaConsentimentos id={id} perfil={perfil} responsaveis={responsaveis.dados ?? []} />
@@ -270,6 +277,9 @@ function ConteudoPerfil({
             </PainelAba>
             <PainelAba value="sessoes">
               <AbaSessoes criancaId={id} />
+            </PainelAba>
+            <PainelAba value="relatorios">
+              <AbaRelatorios criancaId={id} responsaveis={responsaveis.dados ?? []} />
             </PainelAba>
           </>
         ) : null}
