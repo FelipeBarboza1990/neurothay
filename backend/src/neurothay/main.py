@@ -26,8 +26,11 @@ from neurothay.modulos.pessoas.familia import router_familia
 from neurothay.modulos.pessoas.perfil import router_perfil
 from neurothay.modulos.pessoas.profissionais import router_profissionais
 from neurothay.modulos.plano.router import router_plano
+from neurothay.modulos.portal.router import router_comunicacao, router_portal
+from neurothay.modulos.relatorios.router import router_relatorios
 from neurothay.modulos.saude.router import router as router_saude
 from neurothay.modulos.sessoes.router import router_sessoes
+from neurothay.nucleo.armazenamento import criar_armazenamento, router_arquivos
 from neurothay.nucleo.banco import criar_engines
 from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.erros import incluir_esquemas_problema, registrar_tratadores
@@ -55,6 +58,10 @@ ROUTERS = (
     router_painel,
     router_plano,
     router_sessoes,
+    router_comunicacao,
+    router_portal,
+    router_relatorios,
+    router_arquivos,
 )
 
 
@@ -104,6 +111,7 @@ def criar_app(config: Config | None = None, *, limite: BackendLimite | None = No
     app.state.limitador = limitador
     app.state.cursores = Cursores(assinador.chave_hmac)
     app.state.cifra_campos = CifraCampos.da_config(config)
+    app.state.armazenamento = criar_armazenamento(config, assinador.chave_hmac)
     app.state.identidade = Identidade(
         config=config,
         engines=engines,
