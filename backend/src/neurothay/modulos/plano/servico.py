@@ -993,12 +993,13 @@ class ObjetivoVersao:
     status: str
     ordem: int
     habilidades: tuple[tuple[uuid.UUID, str], ...]
+    visivel_responsaveis: bool = False
 
 
 _OBJETIVOS_DA_CRIANCA = text("""
 SELECT o.id, o.objetivo_base_id, p.versao AS plano_versao, p.status AS plano_status,
        o.area_id, a.nome AS area, o.descricao, o.tipo_medida, o.escala_min, o.escala_max,
-       o.meta_valor, o.status, o.ordem,
+       o.meta_valor, o.status, o.ordem, o.visivel_responsaveis,
        coalesce(array_agg(h.id ORDER BY h.nome) FILTER (WHERE h.id IS NOT NULL), '{}')
            AS habilidade_ids,
        coalesce(array_agg(h.nome ORDER BY h.nome) FILTER (WHERE h.id IS NOT NULL), '{}')
@@ -1033,6 +1034,7 @@ async def objetivos_da_crianca(sessao: AsyncSession, crianca_id: uuid.UUID) -> l
             status=linha.status,
             ordem=linha.ordem,
             habilidades=tuple(zip(linha.habilidade_ids, linha.habilidade_nomes, strict=True)),
+            visivel_responsaveis=linha.visivel_responsaveis,
         )
         for linha in linhas
     ]

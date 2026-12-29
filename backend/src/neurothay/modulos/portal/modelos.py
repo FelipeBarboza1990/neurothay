@@ -177,3 +177,23 @@ class ComunicadoDestinatario(Base):
     crianca_id: Mapped[uuid.UUID | None]
     lido_em: Mapped[datetime | None]
     criado_em: Mapped[Agora]
+
+
+class ComunicadoCrianca(Base):
+    __tablename__ = "comunicado_criancas"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["clinica_id", "comunicado_id"],
+            ["comunicados.clinica_id", "comunicados.id"],
+        ),
+        ForeignKeyConstraint(
+            ["clinica_id", "crianca_id"],
+            ["criancas.clinica_id", "criancas.id"],
+        ),
+        UniqueConstraint("clinica_id", "comunicado_id", "crianca_id"),
+    )
+
+    id: Mapped[UuidPk]
+    clinica_id: Mapped[ClinicaId]
+    comunicado_id: Mapped[uuid.UUID]
+    crianca_id: Mapped[uuid.UUID]

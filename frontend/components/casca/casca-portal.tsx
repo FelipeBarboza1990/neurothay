@@ -11,13 +11,19 @@ import { MENU_PORTAL } from "@/lib/navegacao";
 
 const ID_CONTA = "painel-conta";
 
+/** Páginas que se abrem a partir de "Mais" e marcam esse item na barra. */
+const PAGINAS_DE_MAIS = ["/portal/comunicados", "/portal/observacoes", "/portal/relatorios"];
+
 /**
  * Casca do portal dos responsáveis, pensada primeiro para o celular: topo com a
  * marca e o botão "Conta" (nome, troca de clínica e Sair), conteúdo em coluna
  * estreita e barra inferior fixa com cinco itens.
  */
 export function CascaPortal({ children }: { children: ReactNode }) {
-  const caminhoAtual = usePathname();
+  const caminho = usePathname();
+  const caminhoAtual = PAGINAS_DE_MAIS.some((p) => caminho === p || caminho.startsWith(`${p}/`))
+    ? "/portal/mais"
+    : caminho;
   const [contaAberta, setContaAberta] = useState(false);
 
   return (

@@ -266,7 +266,7 @@ export function AbaEvolucao({ criancaId }: { criancaId: string }) {
   );
 }
 
-function GraficoObjetivo({
+export function GraficoObjetivo({
   objetivo: o,
   periodo,
 }: {

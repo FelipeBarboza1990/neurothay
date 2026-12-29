@@ -16,9 +16,9 @@
 #   MinIO        http://localhost:9001            (console; API S3 em localhost:9000)
 #   PostgreSQL   localhost:5432                   Redis   localhost:6379
 #
-# O serviço "worker" (Procrastinate, seção 5.9) usa a mesma imagem da API com outro comando e
-# envia os e-mails de convite e de redefinição de senha pelo Mailpit. Usuários de
-# demonstração e códigos TOTP: docs/12_ambiente_local.md.
+# O serviço "worker" (Procrastinate, seção 5.9) usa a mesma imagem da API com outro comando,
+# envia os e-mails pelo Mailpit e gera os PDFs dos relatórios (WeasyPrint), gravados no MinIO.
+# Usuários de demonstração e códigos TOTP: docs/12_ambiente_local.md.
 
 name: neurothay
 
@@ -34,6 +34,16 @@ x-ambiente-app: &ambiente-app
   NEUROTHAY_BANCO_URL_PLATAFORMA: postgresql+psycopg://neurothay_api_plataforma:${NEUROTHAY_SENHA_PLATAFORMA}@postgres:5432/${POSTGRES_DB}
   NEUROTHAY_FRONTEND_URL: ${NEUROTHAY_FRONTEND_URL:-http://localhost:3000}
   NEUROTHAY_NIVEL_LOG: ${NEUROTHAY_NIVEL_LOG:-INFO}
+  # Arquivos (PDFs dos relatórios) no bucket privado do MinIO/Silo. As URLs assinadas usam o
+  # endereço publicado no host (o navegador não enxerga "minio:9000"); o MinIO só aceita a
+  # região padrão us-east-1.
+  NEUROTHAY_ARMAZENAMENTO: s3
+  NEUROTHAY_S3_BUCKET: ${MINIO_BUCKET:-neurothay-documentos}
+  NEUROTHAY_S3_ENDPOINT: http://minio:9000
+  NEUROTHAY_S3_ENDPOINT_PUBLICO: http://localhost:${MINIO_PORTA:-9000}
+  NEUROTHAY_S3_REGIAO: us-east-1
+  NEUROTHAY_S3_CHAVE_ACESSO: ${MINIO_USUARIO}
+  NEUROTHAY_S3_CHAVE_SECRETA: ${MINIO_SENHA}
 
 services:
   postgres:
@@ -150,10 +160,15 @@ services:
     depends_on:
       migracoes:
         condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
     environment:
       <<: *ambiente-app
       NEUROTHAY_BANCO_URL_MIGRACOES: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     read_only: true
+    # O PDF do relatório de demonstração é gerado aqui (cache do matplotlib e do fontconfig).
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
@@ -184,13 +199,15 @@ services:
     cap_drop: [ALL]
     restart: unless-stopped
 
-  # Tarefas assíncronas (Procrastinate, fila no PostgreSQL): e-mails de convite e de senha.
+  # Tarefas assíncronas (Procrastinate, fila no PostgreSQL): e-mails e PDFs dos relatórios.
   worker:
     build: *build-api
     image: neurothay-api:local
     command: ["python", "-m", "neurothay.worker"]
     depends_on:
       migracoes:
+        condition: service_completed_successfully
+      minio-init:
         condition: service_completed_successfully
       mailpit:
         condition: service_healthy

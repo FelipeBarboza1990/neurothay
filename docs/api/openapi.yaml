@@ -2536,6 +2536,31 @@ paths:
               schema: { $ref: '#/components/schemas/UrlAssinada' }
         '4XX': { $ref: '#/components/responses/Erro' }
 
+  /arquivos/{token}:
+    get:
+      tags: [Documentos]
+      operationId: baixarArquivo
+      summary: Download pelo armazenamento em disco (ambiente local sem S3)
+      description: |
+        Só existe com `NEUROTHAY_ARMAZENAMENTO=local` (desenvolvimento no Windows sem Docker): é a `url` das respostas
+        `UrlAssinada` de download, no lugar da URL assinada do S3. O `token` é assinado com HMAC-SHA256, vale 5 minutos e
+        só abre o objeto para o qual foi emitido, depois da checagem de permissão e da auditoria da rota que o emitiu.
+        Token inválido, adulterado ou expirado, ou armazenamento S3: 404.
+      security: []
+      x-perfis: [publico]
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 32 }
+      responses:
+        '200':
+          description: 'Arquivo, com o cabeçalho Content-Disposition: attachment'
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '4XX': { $ref: '#/components/responses/Erro' }
+
   # ---------------------------------------------------------------------------
   # Documentos (upload direto ao armazenamento com URL assinada)
   # ---------------------------------------------------------------------------
@@ -4402,6 +4427,12 @@ components:
             comparacao_inicio: { type: [string, 'null'], format: date }
             comparacao_fim: { type: [string, 'null'], format: date }
             conteudo: { $ref: '#/components/schemas/ConteudoRelatorio' }
+            dados:
+              description: |
+                Dados do período montados pelo sistema (mesmo formato de `obterEvolucao`, com `periodo` = período do relatório e
+                `comparacao` = período de comparação): calculados na hora enquanto rascunho e congelados ao finalizar (o PDF usa
+                esta cópia). Só números, sem interpretação; o texto é sempre do profissional. Ausente em `RelatorioResumo`.
+              allOf: [{ $ref: '#/components/schemas/Evolucao' }]
 
     # ---- Documentos ----
     DocumentoEntrada:

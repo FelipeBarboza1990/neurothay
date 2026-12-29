@@ -3,8 +3,9 @@
 Tudo aqui é inventado: nomes no formato do protótipo ("Lucas F."), e-mails no domínio
 reservado ``.example``, sem CPF. As colunas ``*_cifrado`` são cifradas de verdade, com a
 chave de campos da API (:class:`~neurothay.nucleo.cifra.CifraCampos`; sem
-``NEUROTHAY_CHAVE_CAMPOS``, a de desenvolvimento). Os documentos (relatório liberado e termos
-assinados digitalizados) apontam para arquivos que não existem no armazenamento.
+``NEUROTHAY_CHAVE_CAMPOS``, a de desenvolvimento). Os termos assinados
+digitalizados apontam para arquivos que não existem no armazenamento; o PDF do relatório
+liberado é gerado de verdade quando há armazenamento (``seeds/relatorios.py``).
 
 Como grava:
 
@@ -82,6 +83,7 @@ from neurothay.modulos.portal.modelos import (
 )
 from neurothay.modulos.relatorios.modelos import Documento, Relatorio
 from neurothay.modulos.sessoes.modelos import ObservacaoProfissional, Sessao, SessaoObjetivo
+from neurothay.nucleo.armazenamento import Armazenamento
 from neurothay.nucleo.banco import sessao_clinica
 from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.modelos import ChaveIdempotencia
@@ -1323,12 +1325,14 @@ async def carregar(
     cifra: CifraTotp | None = None,
     campos: CifraCampos | None = None,
     hoje: date | None = None,
+    armazenamento: Armazenamento | None = None,
 ) -> dict[str, bool]:
     """Carrega as duas clínicas; devolve, por clínica, se ela foi gravada agora.
 
     ``cifra`` e ``campos`` precisam ser as mesmas da API (``NEUROTHAY_CHAVE_TOTP`` e
     ``NEUROTHAY_CHAVE_CAMPOS``; sem elas, as chaves de desenvolvimento), senão os segredos
-    TOTP e os campos cifrados gravados não se decifram.
+    TOTP e os campos cifrados gravados não se decifram. Com ``armazenamento``, o PDF do
+    relatório liberado é gerado e gravado nele (``seeds/relatorios.py``).
     """
     campos = campos or CifraCampos.de_desenvolvimento()
     await _carregar_globais(
@@ -1354,9 +1358,29 @@ async def carregar(
             dia_da_carga = hoje or datetime.now(ZoneInfo(FUSO_CLINICAS)).date()
             await _carregar_agenda_relativa(sessao, c, dia_da_carga)
             await _carregar_historico(sessao, c, dia_da_carga, Cifrador(campos, cid))
+            await _carregar_portal(sessao, c, dia_da_carga)
+            await _carregar_relatorios(sessao, c, dia_da_carga, campos, armazenamento)
             gravadas[c.nome] = existe is None
     await _migrar_marcadores(engine_admin, campos)
     return gravadas
+
+
+async def _carregar_portal(sessao: AsyncSession, c: ClinicaSeed, hoje: date) -> None:
+    from neurothay.seeds.portal import carregar_portal  # import tardio: o portal importa daqui
+
+    await carregar_portal(sessao, c, hoje)
+
+
+async def _carregar_relatorios(
+    sessao: AsyncSession,
+    c: ClinicaSeed,
+    hoje: date,
+    campos: CifraCampos,
+    armazenamento: Armazenamento | None,
+) -> None:
+    from neurothay.seeds.relatorios import carregar_relatorios  # import tardio, como o portal
+
+    await carregar_relatorios(sessao, c, hoje, campos, armazenamento)
 
 
 async def _migrar_marcadores(engine_admin: AsyncEngine, campos: CifraCampos) -> None:

@@ -14,6 +14,8 @@ type PropsItem = {
   aoSelecionar?: () => void;
 };
 
+const PAGINAS_INICIAIS = new Set(["/", "/portal"]);
+
 const CLASSES = {
   lateral:
     "flex min-h-[46px] items-center gap-3 rounded-controle px-3 py-[0.55rem] font-medium text-texto no-underline",
@@ -46,9 +48,11 @@ export function ItemNavegacao({ item, caminhoAtual, formato, aoSelecionar }: Pro
     );
   }
 
-  // Subpáginas marcam o item da seção (Configurações > Salas marca Configurações).
+  // Subpáginas marcam o item da seção (Configurações > Salas marca Configurações); as
+  // páginas iniciais ("/" e "/portal") só marcam a si mesmas.
   const ativo =
-    item.href === caminhoAtual || (item.href !== "/" && caminhoAtual.startsWith(`${item.href}/`));
+    item.href === caminhoAtual ||
+    (!PAGINAS_INICIAIS.has(item.href) && caminhoAtual.startsWith(`${item.href}/`));
   return (
     <Link
       href={item.href}

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>{{ d.titulo }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 18mm 22mm;
+    @bottom-left {
+      content: string(clinica) " · documento gerado pelo NeuroThay";
+      font-size: 7.5pt; color: #4f5b63;
+    }
+    @bottom-right {
+      content: "Página " counter(page) " de " counter(pages);
+      font-size: 7.5pt; color: #4f5b63;
+    }
+  }
+  html { font-family: "DejaVu Sans", "Segoe UI", Arial, sans-serif; font-size: 9.5pt; color: #1e2a2f; line-height: 1.45; }
+  h1 { font-size: 16pt; margin: 0 0 2mm; color: #1d4f5c; }
+  h2 { font-size: 11.5pt; margin: 7mm 0 2mm; color: #1d4f5c; border-bottom: 0.6pt solid #e2dfd8; padding-bottom: 1mm; break-after: avoid; }
+  p { margin: 0 0 2mm; }
+  .clinica { string-set: clinica content(); font-size: 8.5pt; color: #4f5b63; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 1mm; }
+  .ficha { width: 100%; border-collapse: collapse; margin: 3mm 0 2mm; background: #f5f4f0; }
+  .ficha td { padding: 1.6mm 2.4mm; vertical-align: top; width: 50%; }
+  .rotulo { display: block; font-size: 7.5pt; color: #4f5b63; text-transform: uppercase; letter-spacing: 0.04em; }
+  .texto { white-space: pre-line; }
+  .vazio { color: #4f5b63; font-style: italic; }
+  .meta { color: #4f5b63; font-size: 8.5pt; margin-bottom: 2mm; }
+  table.numeros { border-collapse: collapse; margin: 1mm 0 3mm; }
+  table.numeros th, table.numeros td { border: 0.6pt solid #e2dfd8; padding: 1.2mm 2.4mm; text-align: center; }
+  table.numeros th { background: #e3eff0; font-weight: normal; font-size: 8pt; color: #1d4f5c; }
+  table.numeros td.nome { text-align: left; }
+  .grafico { width: 100%; margin: 1mm 0 3mm; break-inside: avoid; }
+  table.numeros, .meta { break-after: avoid; }
+  table.numeros, table.ficha { break-inside: avoid; }
+  .aviso { margin-top: 8mm; font-size: 7.5pt; color: #4f5b63; border-top: 0.6pt solid #e2dfd8; padding-top: 2mm; }
+  .assinatura { margin-top: 12mm; }
+  .assinatura .linha { border-top: 0.6pt solid #1e2a2f; width: 70mm; padding-top: 1mm; }
+</style>
+</head>
+<body>
+<div class="clinica">{{ d.clinica_nome }}</div>
+<h1>{{ d.titulo }}</h1>
+<table class="ficha">
+  <tr>
+    <td><span class="rotulo">Criança</span>{{ d.crianca_nome }} · {{ idade }}</td>
+    <td><span class="rotulo">Período</span>{{ d.periodo_inicio|data_br }} a {{ d.periodo_fim|data_br }}{% if comparacao %}<br><span class="meta">comparado a {{ d.comparacao_inicio|data_br }} a {{ d.comparacao_fim|data_br }}</span>{% endif %}</td>
+  </tr>
+  <tr>
+    <td><span class="rotulo">Profissional</span>{{ d.autor_nome }}{% if d.autor_profissao %} · {{ d.autor_profissao }}{% endif %}{% if d.autor_registro %}<br><span class="meta">{{ d.autor_registro }}</span>{% endif %}</td>
+    <td><span class="rotulo">Finalizado em</span>{{ d.finalizado_em|data_br }}</td>
+  </tr>
+</table>
+
+{% for s in secoes %}
+<section>
+  {% if s.titulo %}<h2>{{ s.titulo }}</h2>{% endif %}
+  {% if s.tipo == "objetivo" and s.objetivo %}
+  <p class="meta">{{ s.objetivo.area }} · {{ s.medida }} · Situação: {{ s.status }}</p>
+  <table class="numeros">
+    <tr><th>Registros no período</th><th>Média do período</th>{% if comparacao %}<th>Média da comparação</th><th>Diferença</th>{% endif %}</tr>
+    <tr>
+      <td>{{ s.objetivo.serie|length }}</td>
+      <td>{{ s.objetivo.media_periodo|numero }}</td>
+      {% if comparacao %}<td>{{ s.objetivo.media_comparacao|numero }}</td><td>{{ s.objetivo.delta|numero }}</td>{% endif %}
+    </tr>
+  </table>
+  {% if s.grafico %}<img class="grafico" src="{{ s.grafico }}" alt="Medidas do objetivo por sessão">{% endif %}
+  {% elif s.tipo == "frequencia" and s.frequencia %}
+  <table class="numeros">
+    <tr><th>Previstas</th><th>Realizadas</th><th>Faltas</th><th>Canceladas</th><th>Presença</th></tr>
+    <tr>
+      <td>{{ s.frequencia.previstas }}</td><td>{{ s.frequencia.realizadas }}</td><td>{{ s.frequencia.faltas }}</td>
+      <td>{{ s.frequencia.canceladas }}</td><td>{% if s.frequencia.taxa_presenca is none %}—{% else %}{{ s.frequencia.taxa_presenca|numero }}%{% endif %}</td>
+    </tr>
+  </table>
+  {% elif s.tipo == "habilidades" and s.habilidades %}
+  <table class="numeros">
+    <tr><th>Habilidade (0 a 100)</th><th>Média do período</th>{% if comparacao %}<th>Média da comparação</th><th>Diferença</th>{% endif %}</tr>
+    {% for h in s.habilidades %}
+    <tr>
+      <td class="nome">{{ h.nome }}</td><td>{{ h.media_periodo|numero }}</td>
+      {% if comparacao %}<td>{{ h.media_comparacao|numero }}</td><td>{{ h.delta|numero }}</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </table>
+  {% if s.grafico %}<img class="grafico" src="{{ s.grafico }}" alt="Habilidades por sessão">{% endif %}
+  {% endif %}
+  {% if s.texto %}<p class="texto">{{ s.texto }}</p>{% endif %}
+</section>
+{% endfor %}
+
+<div class="assinatura">
+  <div class="linha">{{ d.autor_nome }}{% if d.autor_registro %} · {{ d.autor_registro }}{% endif %}</div>
+</div>
+<p class="aviso">Os números deste relatório vêm dos registros das sessões finalizadas no período (médias simples, sem interpretação automática). A análise e as conclusões são do profissional que assina o relatório.</p>
+</body>
+</html>

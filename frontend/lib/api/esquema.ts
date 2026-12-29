@@ -1379,6 +1379,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/arquivos/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download pelo armazenamento em disco (ambiente local sem S3)
+         * @description Só existe com `NEUROTHAY_ARMAZENAMENTO=local` (desenvolvimento no Windows sem Docker): é a `url` das respostas
+         *     `UrlAssinada` de download, no lugar da URL assinada do S3. O `token` é assinado com HMAC-SHA256, vale 5 minutos e
+         *     só abre o objeto para o qual foi emitido, depois da checagem de permissão e da auditoria da rota que o emitiu.
+         *     Token inválido, adulterado ou expirado, ou armazenamento S3: 404.
+         */
+        get: operations["baixarArquivo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documentos": {
         parameters: {
             query?: never;
@@ -2862,6 +2885,12 @@ export interface components {
             /** Format: date */
             comparacao_fim?: string | null;
             conteudo?: components["schemas"]["ConteudoRelatorio"];
+            /**
+             * @description Dados do período montados pelo sistema (mesmo formato de `obterEvolucao`, com `periodo` = período do relatório e
+             *     `comparacao` = período de comparação): calculados na hora enquanto rascunho e congelados ao finalizar (o PDF usa
+             *     esta cópia). Só números, sem interpretação; o texto é sempre do profissional. Ausente em `RelatorioResumo`.
+             */
+            dados?: components["schemas"]["Evolucao"];
         };
         DocumentoEntrada: {
             crianca_id?: components["schemas"]["Uuid"];
@@ -5974,6 +6003,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UrlAssinada"];
+                };
+            };
+            "4XX": components["responses"]["Erro"];
+        };
+    };
+    baixarArquivo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Arquivo, com o cabeçalho Content-Disposition: attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             "4XX": components["responses"]["Erro"];

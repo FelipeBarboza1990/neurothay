@@ -1,6 +1,6 @@
 """Todos os modelos do NeuroThay em um só ``MetaData``.
 
-Importar este módulo registra as 46 tabelas de ``docs/banco/schema.sql`` em ``Base.metadata``.
+Importar este módulo registra as 47 tabelas de ``docs/banco/schema.sql`` em ``Base.metadata``.
 Quem precisa do esquema inteiro (Alembic, testes de RLS, seeds) importa daqui; o código de
 cada módulo de domínio importa só os próprios modelos.
 """
@@ -36,7 +36,7 @@ __all__ = [
 
 
 def tabelas_de_clinica() -> list[Table]:
-    """Tabelas com ``clinica_id`` obrigatório: as 39 com a política ``isolamento_clinica``."""
+    """Tabelas com ``clinica_id`` obrigatório: as 40 com a política ``isolamento_clinica``."""
     return [
         t
         for t in Base.metadata.sorted_tables

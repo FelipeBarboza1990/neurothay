@@ -26,6 +26,8 @@ def test_config_le_variaveis_neurothay(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NEUROTHAY_CHAVE_CAMPOS", "B" * 43 + "=")
     monkeypatch.setenv("NEUROTHAY_REDIS_URL", "redis://redis:6379/0")
     monkeypatch.setenv("NEUROTHAY_SMTP_STARTTLS", "true")
+    monkeypatch.setenv("NEUROTHAY_ARMAZENAMENTO", "s3")
+    monkeypatch.setenv("NEUROTHAY_S3_BUCKET", "neurothay-documentos")
 
     config = Config()
 
@@ -33,6 +35,7 @@ def test_config_le_variaveis_neurothay(monkeypatch: pytest.MonkeyPatch) -> None:
     assert config.cors_origens == ("https://app.neurothay.example", "http://localhost:3000")
     assert config.documentacao_publica is False
     assert config.cookie_seguro is True
+    assert config.s3_bucket == "neurothay-documentos"
     # A senha do banco e as chaves não aparecem na representação da configuração.
     assert "p@banco" not in repr(config)
     assert "PRIVATE KEY" not in repr(config)

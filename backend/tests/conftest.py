@@ -1,6 +1,7 @@
 import asyncio
 import sys
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -86,16 +87,18 @@ async def engine_dono(bancos: Bancos) -> AsyncIterator[AsyncEngine]:
 
 
 @pytest.fixture
-async def api(bancos: Bancos) -> AsyncIterator[AppECliente]:
+async def api(bancos: Bancos, tmp_path: Path) -> AsyncIterator[AppECliente]:
     """App ligada ao banco com seeds (três logins, um por papel) e cliente HTTP em processo.
 
-    Limites de requisição em memória, novos a cada teste.
+    Limites de requisição em memória e armazenamento local numa pasta temporária, novos a
+    cada teste.
     """
     config = nova_config(
         banco_url=bancos.app,
         banco_url_auth=bancos.auth,
         banco_url_plataforma=bancos.plataforma,
         banco_timeout=5.0,
+        armazenamento_dir=tmp_path / "arquivos",
     )
     async with cliente_para(config) as par:
         yield par

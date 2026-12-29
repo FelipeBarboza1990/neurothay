@@ -85,4 +85,6 @@ def segredos_producao() -> dict[str, Any]:
         "chave_campos": SecretStr(base64.b64encode(secrets.token_bytes(32)).decode()),
         "redis_url": SecretStr("redis://127.0.0.1:9/0"),
         "smtp_starttls": True,
+        "armazenamento": "s3",
+        "s3_bucket": "neurothay-teste",
     }
