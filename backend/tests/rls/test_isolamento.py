@@ -68,7 +68,7 @@ async def _tem_privilegio(engine: AsyncEngine, tabela: Table, privilegio: str) -
 
 
 def test_todas_as_tabelas_de_clinica_estao_no_teste() -> None:
-    assert len(TABELAS) == 39
+    assert len(TABELAS) == 40
 
 
 @pytest.mark.parametrize(("propria", "outra"), [(A, B), (B, A)], ids=["alfa", "beta"])
