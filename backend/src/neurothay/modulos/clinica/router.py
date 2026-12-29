@@ -4,14 +4,20 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from neurothay.modulos.clinica import servico
 from neurothay.modulos.clinica.esquemas import (
     AlterarStatusEntrada,
+    Area,
+    AreaEntrada,
     Clinica,
     ClinicaAtualizacao,
     CriarClinicaEntrada,
+    Habilidade,
+    HabilidadeEntrada,
+    ListaAreas,
+    ListaHabilidades,
     ListaSalas,
     ListaTermos,
     PaginaClinicas,
@@ -169,3 +175,83 @@ async def atualizar_sala(
     ctx: Annotated[Contexto, exigir_permissao("sala.atualizar")],
 ) -> Sala:
     return await servico.atualizar_sala(ctx, id, entrada)
+
+
+@router_clinica.get(
+    "/areas",
+    operation_id="listarAreas",
+    summary="Áreas de desenvolvimento usadas em objetivos e habilidades",
+    responses=_4XX,
+)
+async def listar_areas(ctx: Annotated[Contexto, exigir_permissao("area.listar")]) -> ListaAreas:
+    return await servico.listar_areas(ctx)
+
+
+@router_clinica.post(
+    "/areas",
+    operation_id="criarArea",
+    summary="Cria área",
+    status_code=status.HTTP_201_CREATED,
+    responses={409: documentar_problema("Nome de área já usado"), **_4XX},
+)
+async def criar_area(
+    entrada: AreaEntrada,
+    ctx: Annotated[Contexto, exigir_permissao("area.criar")],
+) -> Area:
+    return await servico.criar_area(ctx, entrada)
+
+
+@router_clinica.patch(
+    "/areas/{id}",
+    operation_id="atualizarArea",
+    summary="Renomeia ou desativa área",
+    responses=_4XX,
+)
+async def atualizar_area(
+    id: uuid.UUID,
+    entrada: AreaEntrada,
+    ctx: Annotated[Contexto, exigir_permissao("area.atualizar")],
+) -> Area:
+    return await servico.atualizar_area(ctx, id, entrada)
+
+
+@router_clinica.get(
+    "/habilidades",
+    operation_id="listarHabilidades",
+    summary="Catálogo de habilidades da clínica",
+    responses=_4XX,
+)
+async def listar_habilidades(
+    ctx: Annotated[Contexto, exigir_permissao("habilidade.listar")],
+    area_id: Annotated[uuid.UUID | None, Query()] = None,
+    ativa: Annotated[bool | None, Query()] = None,
+) -> ListaHabilidades:
+    return await servico.listar_habilidades(ctx, area_id, ativa)
+
+
+@router_clinica.post(
+    "/habilidades",
+    operation_id="criarHabilidade",
+    summary="Cria habilidade no catálogo",
+    status_code=status.HTTP_201_CREATED,
+    responses={409: documentar_problema("Nome de habilidade já usado na área"), **_4XX},
+)
+async def criar_habilidade(
+    entrada: HabilidadeEntrada,
+    ctx: Annotated[Contexto, exigir_permissao("habilidade.criar")],
+) -> Habilidade:
+    return await servico.criar_habilidade(ctx, entrada)
+
+
+@router_clinica.patch(
+    "/habilidades/{id}",
+    operation_id="atualizarHabilidade",
+    summary="Atualiza ou desativa habilidade",
+    responses=_4XX,
+)
+async def atualizar_habilidade(
+    id: uuid.UUID,
+    entrada: HabilidadeEntrada,
+    ctx: Annotated[Contexto, exigir_permissao("habilidade.atualizar")],
+) -> Habilidade:
+    return await servico.atualizar_habilidade(ctx, id, entrada)

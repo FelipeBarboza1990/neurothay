@@ -50,7 +50,10 @@ describe("PerfilCrianca — recepção", () => {
     expect(screen.queryByText("TEA")).not.toBeInTheDocument();
     expect(screen.getByText(/vistos só pelos profissionais da equipe/)).toBeInTheDocument();
     expect(api.doCaminho("GET", `${BASE}/perfil-clinico`)).toHaveLength(0);
-    expect(screen.getByRole("tab", { name: /Plano terapêutico/ })).toBeDisabled();
+    for (const aba of [/Plano terapêutico/, /Evolução/, /Sessões/, /Relatórios/]) {
+      expect(screen.queryByRole("tab", { name: aba })).not.toBeInTheDocument();
+    }
+    expect(api.chamadas.some((c) => /planos|evolucao|sessoes/.test(c.caminho))).toBe(false);
     expect(await violacoesAxe(container)).toEqual([]);
   });
 
@@ -277,6 +280,47 @@ describe("PerfilCrianca — profissional", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(/não faz parte da equipe/);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  });
+});
+
+describe("PerfilCrianca — abas clínicas", () => {
+  it("profissional vê Plano, Evolução e Sessões, e `?aba=sessoes` abre direto a aba", async () => {
+    const api = criarApiFalsa({
+      ...rotasSessao("profissional"),
+      [`GET ${BASE}`]: json(CRIANCA),
+      [`GET ${BASE}/responsaveis`]: json({ dados: [MAE] }),
+      [`GET ${BASE}/perfil-clinico`]: json(PERFIL_CLINICO),
+      [`GET ${BASE}/planos`]: json({ dados: [] }),
+      [`GET ${BASE}/equipe`]: json({ dados: [] }),
+      "GET /sessoes": json({ dados: [], paginacao: { proximo_cursor: null } }),
+    });
+    renderComSessao(<PerfilCrianca id={ID_CRIANCA} abaInicial="sessoes" />, api.cliente);
+    expect(await screen.findByRole("tab", { name: "Sessões" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: "Plano terapêutico" })).toBeEnabled();
+    expect(screen.getByRole("tab", { name: "Evolução" })).toBeEnabled();
+    expect(
+      await screen.findByText("Nenhuma sessão registrada com estes filtros."),
+    ).toBeInTheDocument();
+  });
+
+  it("gestor não vê as abas clínicas nem abre por `?aba=plano`", async () => {
+    const api = criarApiFalsa({
+      ...rotasSessao("gestor"),
+      [`GET ${BASE}`]: json(CRIANCA),
+      [`GET ${BASE}/responsaveis`]: json({ dados: [MAE] }),
+    });
+    renderComSessao(<PerfilCrianca id={ID_CRIANCA} abaInicial="plano" />, api.cliente);
+    expect(await screen.findByRole("tab", { name: "Visão geral" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByRole("tab", { name: /Plano|Evolução|Sessões/ })).not.toBeInTheDocument();
+    expect(api.chamadas.some((c) => /planos|evolucao|sessoes|perfil-clinico/.test(c.caminho))).toBe(
+      false,
+    );
   });
 });
 

@@ -140,6 +140,18 @@ export function TelaMeuDia() {
                               Abrir <span className="sr-only">sessão de {a.crianca.nome}</span>
                             </Botao>
                           ) : null}
+                          {a.profissional.id === proprio &&
+                          !a.tem_sessao &&
+                          a.status !== "falta" &&
+                          a.status !== "cancelado" &&
+                          new Date(a.inicio).getTime() <= agora.getTime() ? (
+                            <Botao tamanho="pequeno" asChild>
+                              <Link href={`/registrar-sessao?agendamento=${a.id}`}>
+                                Registrar{" "}
+                                <span className="sr-only">sessão de {a.crianca.nome}</span>
+                              </Link>
+                            </Botao>
+                          ) : null}
                         </span>
                       </li>
                     );
@@ -172,7 +184,14 @@ export function TelaMeuDia() {
                             {quando(a.inicio, hoje)}
                           </span>
                         </span>
-                        <Selo variante="neutro">Registro em breve</Selo>
+                        <Botao tamanho="pequeno" asChild>
+                          <Link href={`/registrar-sessao?agendamento=${a.id}`}>
+                            {a.tem_sessao ? "Continuar" : "Registrar"}{" "}
+                            <span className="sr-only">
+                              sessão de {a.crianca.nome} de {quando(a.inicio, hoje)}
+                            </span>
+                          </Link>
+                        </Botao>
                       </li>
                     ))}
                   </ul>

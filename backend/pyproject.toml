@@ -137,4 +137,8 @@ ignored_imports = [
     "neurothay.modulos.clinica.servico -> neurothay.modulos.identidade.servico",
     # pessoas -> clinica: o consentimento aponta para a versão vigente do termo da clínica.
     "neurothay.modulos.pessoas.familia -> neurothay.modulos.clinica.servico",
+    # sessoes -> agenda: registrar a sessão marca a presença do atendimento.
+    "neurothay.modulos.sessoes.servico -> neurothay.modulos.agenda.servico",
+    # sessoes -> plano: objetivos que recebem medida e versões dos objetivos (evolução).
+    "neurothay.modulos.sessoes.servico -> neurothay.modulos.plano.servico",
 ]

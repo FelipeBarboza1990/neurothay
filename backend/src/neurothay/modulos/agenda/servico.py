@@ -845,3 +845,25 @@ async def estender_series_das_clinicas(engines: Engines) -> int:
         async with sessao_clinica(engines.app, clinica_id) as sessao:
             criadas += await estender_series(sessao, datetime.now(fuso).date(), fuso)
     return criadas
+
+
+# ---- Interface para o módulo sessoes ----
+
+
+async def marcar_realizado_pela_sessao(ctx: Contexto, agendamento_id: uuid.UUID) -> None:
+    """Sessão registrada para um atendimento já começado e ainda ``agendado``: a presença é
+    registrada junto (``docs/07_api.md``, seção 7.8), com o próprio evento de auditoria."""
+    a = await ctx.sessao.get(AgendamentoModelo, agendamento_id, with_for_update=True)
+    if a is None or a.status != "agendado":  # pragma: no cover - o chamador já conferiu
+        return
+    a.status = "realizado"
+    a.status_alterado_em = datetime.now(UTC)
+    a.status_alterado_por_usuario_id = ctx.usuario_id
+    await ctx.sessao.flush()
+    await ctx.auditar(
+        "agendamento.status",
+        recurso_tipo="agendamento",
+        recurso_id=a.id,
+        crianca_id=a.crianca_id,
+        detalhes={"de": "agendado", "para": "realizado", "origem": "sessao"},
+    )

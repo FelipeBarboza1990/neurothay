@@ -1495,6 +1495,11 @@ paths:
       tags: [Plano terapêutico]
       operationId: criarRascunhoPlano
       summary: Cria rascunho de nova versão (vazio ou copiando o vigente)
+      description: |
+        Nova versão = maior versão + 1. Com `copiar_vigente` (padrão) e um plano vigente, copia objetivos (mesmo
+        `objetivo_base_id`, status e habilidades), estratégias, adaptações e frequências. Já existe rascunho: 409
+        `conflito`. Conteúdo (objetivos e itens) só muda em rascunho: no vigente ou em versão fechada, 409
+        `plano_nao_editavel` (regra do banco).
       x-perfis: [profissional]
       x-regra-equipe: true
       x-auditoria: plano.criar_rascunho
@@ -1569,6 +1574,10 @@ paths:
       tags: [Plano terapêutico]
       operationId: publicarPlano
       summary: Revisão concluída; o rascunho vira vigente e a versão anterior fica congelada
+      description: |
+        Só rascunho com pelo menos um objetivo (senão 409 ou 422). `vigente_desde` até hoje e depois do início da
+        versão vigente; `data_proxima_revisao` depois de `vigente_desde`. A versão vigente passa a `substituido`
+        com `vigente_ate` na véspera; quem publica fica como `revisado_por`.
       x-perfis: [profissional]
       x-regra-equipe: true
       x-auditoria: plano.publicar
@@ -1990,7 +1999,12 @@ paths:
         Exige `Idempotency-Key`. Repetir a mesma chave com o mesmo corpo devolve o mesmo status e corpo da
         primeira resposta, com o cabeçalho `Idempotent-Replayed: true`, sem duplicar o registro. Mesma chave
         com corpo diferente retorna 422 (`idempotencia_divergente`); mesma chave ainda em processamento
-        retorna 409 (`idempotencia_em_andamento`). Marca o agendamento como realizado.
+        retorna 409 (`idempotencia_em_andamento`); sem o cabeçalho, 400 (`requisicao_invalida`).
+        Só para atendimento do próprio profissional (senão 403 `sem_permissao`), de criança da sua equipe (403
+        `fora_da_equipe`), já iniciado e com status `agendado` ou `realizado`; falta, cancelamento, início no
+        futuro ou sessão já registrada para o agendamento retornam 409 (`conflito`). Um atendimento `agendado`
+        passa a `realizado` (evento `agendamento.status` na auditoria). A falta é registrada em
+        `POST /agendamentos/{id}/status`, sem sessão.
       x-perfis: [profissional]
       x-regra-equipe: true
       x-auditoria: sessao.registrar
@@ -3880,15 +3894,16 @@ components:
     # ---- Plano terapêutico ----
     PlanoResumo:
       type: object
-      required: [id, versao, status]
+      required: [id, versao, status, plano_anterior_id, vigente_desde, vigente_ate, data_proxima_revisao, revisao_vencida, revisado_por, revisado_em]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         versao: { type: integer }
         status: { type: string, enum: [rascunho, vigente, substituido, encerrado] }
+        plano_anterior_id: { type: [string, 'null'], format: uuid, description: Versão de que este rascunho partiu }
         vigente_desde: { type: [string, 'null'], format: date }
         vigente_ate: { type: [string, 'null'], format: date }
         data_proxima_revisao: { type: [string, 'null'], format: date }
-        revisao_vencida: { type: boolean }
+        revisao_vencida: { type: boolean, description: Vigente com a data da próxima revisão já passada }
         revisado_por: { type: [string, 'null'], description: Nome do profissional que revisou }
         revisado_em: { type: [string, 'null'], format: date-time }
     Plano:
@@ -3904,6 +3919,10 @@ components:
             frequencias: { type: array, items: { $ref: '#/components/schemas/ItemPlano' } }
     ObjetivoEntrada:
       type: object
+      description: |
+        Medida: `escala` exige `escala_min` < `escala_max` (0 a 100) e aceita `escala_rotulos` com chaves dentro da
+        escala; `percentual` e `frequencia` não levam campos de escala. `meta_valor` fica dentro da escala, de 0 a 100
+        no percentual e >= 0 na frequência. Sem `ordem`, o objetivo vai para o fim do plano.
       required: [area_id, horizonte, descricao, criterio_alcance, tipo_medida]
       properties:
         area_id: { $ref: '#/components/schemas/Uuid' }
@@ -3911,54 +3930,94 @@ components:
         descricao: { type: string, minLength: 5, maxLength: 2000, examples: [Pedir ajuda usando gesto ou palavra] }
         criterio_alcance: { type: string, minLength: 5, maxLength: 2000, examples: [Nível 3 ou mais em 4 de 5 sessões seguidas] }
         tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
-        escala_min: { type: integer }
-        escala_max: { type: integer }
+        escala_min: { type: integer, minimum: 0, maximum: 100 }
+        escala_max: { type: integer, minimum: 0, maximum: 100 }
         escala_rotulos:
           type: object
-          additionalProperties: { type: string }
+          additionalProperties: { type: string, maxLength: 100 }
           examples: [{ '0': não realiza, '4': independente }]
-        meta_valor: { type: number }
+        meta_valor: { type: number, minimum: 0 }
         profissional_responsavel_id: { $ref: '#/components/schemas/Uuid' }
-        habilidade_ids: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
+        habilidade_ids: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/Uuid' } }
         visivel_responsaveis: { type: boolean, default: false }
-        ordem: { type: integer }
+        ordem: { type: integer, minimum: 0 }
     ObjetivoAtualizacao:
-      allOf:
-        - $ref: '#/components/schemas/ObjetivoEntrada'
-        - type: object
-          properties:
-            status: { type: string, enum: [em_andamento, alcancado, suspenso, reavaliar] }
-            alcancado_em: { $ref: '#/components/schemas/Data' }
+      type: object
+      description: |
+        Só os campos enviados mudam (enviar o mesmo valor não conta como alteração). `status = alcancado` sem
+        `alcancado_em` usa a data de hoje; sair de `alcancado` limpa a data.
+      properties:
+        area_id: { $ref: '#/components/schemas/Uuid' }
+        horizonte: { type: string, enum: [curto, medio, longo] }
+        descricao: { type: string, minLength: 5, maxLength: 2000 }
+        criterio_alcance: { type: string, minLength: 5, maxLength: 2000 }
+        tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
+        escala_min: { type: [integer, 'null'], minimum: 0, maximum: 100 }
+        escala_max: { type: [integer, 'null'], minimum: 0, maximum: 100 }
+        escala_rotulos:
+          type: [object, 'null']
+          additionalProperties: { type: string, maxLength: 100 }
+        meta_valor: { type: [number, 'null'], minimum: 0 }
+        profissional_responsavel_id: { type: [string, 'null'], format: uuid }
+        habilidade_ids: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/Uuid' } }
+        visivel_responsaveis: { type: boolean }
+        ordem: { type: integer, minimum: 0 }
+        status: { type: string, enum: [em_andamento, alcancado, suspenso, reavaliar] }
+        alcancado_em: { type: [string, 'null'], format: date }
     Objetivo:
-      allOf:
-        - $ref: '#/components/schemas/ObjetivoEntrada'
-        - type: object
-          required: [id, objetivo_base_id, status]
-          properties:
-            id: { $ref: '#/components/schemas/Uuid' }
-            objetivo_base_id: { $ref: '#/components/schemas/Uuid' }
-            status: { type: string, enum: [em_andamento, alcancado, suspenso, reavaliar] }
-            alcancado_em: { type: [string, 'null'], format: date }
-            estrategias: { type: array, items: { $ref: '#/components/schemas/ItemPlano' } }
+      type: object
+      required: [id, objetivo_base_id, area_id, horizonte, descricao, criterio_alcance, tipo_medida, escala_min, escala_max, escala_rotulos, meta_valor, profissional_responsavel_id, habilidade_ids, visivel_responsaveis, ordem, status, alcancado_em, estrategias]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        objetivo_base_id: { $ref: '#/components/schemas/Uuid' }
+        area_id: { $ref: '#/components/schemas/Uuid' }
+        horizonte: { type: string, enum: [curto, medio, longo] }
+        descricao: { type: string }
+        criterio_alcance: { type: string }
+        tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
+        escala_min: { type: [integer, 'null'] }
+        escala_max: { type: [integer, 'null'] }
+        escala_rotulos:
+          type: [object, 'null']
+          additionalProperties: { type: string }
+        meta_valor: { type: [number, 'null'] }
+        profissional_responsavel_id: { type: [string, 'null'], format: uuid }
+        habilidade_ids: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
+        visivel_responsaveis: { type: boolean }
+        ordem: { type: integer }
+        status: { type: string, enum: [em_andamento, alcancado, suspenso, reavaliar] }
+        alcancado_em: { type: [string, 'null'], format: date }
+        estrategias: { type: array, items: { $ref: '#/components/schemas/ItemPlano' }, description: Estratégias ligadas a este objetivo }
     ItemPlanoEntrada:
       type: object
+      description: |
+        `estrategia`: `descricao` (obrigatória) e `objetivo_id` (opcional, do mesmo plano; sem ele, estratégia geral).
+        `adaptacao`: `descricao` (obrigatória) e `contexto`. `frequencia`: `profissao`, `sessoes_por_semana` e
+        `duracao_minutos` (obrigatórios) e `profissional_id`. Campo de outro tipo: 422.
       required: [tipo]
       properties:
         tipo: { type: string, enum: [estrategia, adaptacao, frequencia] }
-        descricao: { type: string, description: Estratégia ou adaptação }
+        descricao: { type: string, minLength: 2, maxLength: 2000, description: Estratégia ou adaptação }
         objetivo_id: { $ref: '#/components/schemas/Uuid' }
-        contexto: { type: string, description: Só para adaptação }
+        contexto: { type: string, maxLength: 500, description: Só para adaptação }
         profissao: { $ref: '#/components/schemas/Profissao' }
         profissional_id: { $ref: '#/components/schemas/Uuid' }
-        sessoes_por_semana: { type: number, exclusiveMinimum: 0, maximum: 20, description: Só para frequência }
+        sessoes_por_semana: { type: number, exclusiveMinimum: 0, maximum: 20, description: Só para frequência (0.5 = quinzenal) }
         duracao_minutos: { type: integer, minimum: 15, maximum: 240, description: Só para frequência }
     ItemPlano:
-      allOf:
-        - $ref: '#/components/schemas/ItemPlanoEntrada'
-        - type: object
-          required: [id]
-          properties:
-            id: { $ref: '#/components/schemas/Uuid' }
+      type: object
+      description: Campos que não se aplicam ao tipo vêm nulos.
+      required: [id, tipo, descricao, objetivo_id, contexto, profissao, profissional_id, sessoes_por_semana, duracao_minutos]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        tipo: { type: string, enum: [estrategia, adaptacao, frequencia] }
+        descricao: { type: [string, 'null'] }
+        objetivo_id: { type: [string, 'null'], format: uuid }
+        contexto: { type: [string, 'null'] }
+        profissao: { oneOf: [{ $ref: '#/components/schemas/Profissao' }, { type: 'null' }] }
+        profissional_id: { type: [string, 'null'], format: uuid }
+        sessoes_por_semana: { type: [number, 'null'] }
+        duracao_minutos: { type: [integer, 'null'] }
 
     # ---- Agenda ----
     AgendamentoEntrada:
@@ -4056,49 +4115,62 @@ components:
     # ---- Sessões e observações ----
     Medida:
       type: object
-      required: [objetivo_id, valor]
+      description: |
+        Uma medida por objetivo, só de objetivos `em_andamento` ou `reavaliar` do plano vigente. `escala`: nível
+        inteiro entre `escala_min` e `escala_max`; `percentual`: 0 a 100, ou `acertos` e `tentativas` (a API calcula
+        o valor, com 2 casas, e ignora `valor`); `frequencia`: inteiro >= 0. Fora da regra: 422 com o campo
+        `medidas[i].valor` (ou `.objetivo_id`, `.acertos`, `.tentativas`).
+      required: [objetivo_id]
       properties:
         objetivo_id: { $ref: '#/components/schemas/Uuid' }
-        valor: { type: number, description: Interpretado conforme o tipo_medida do objetivo }
+        valor: { type: number, minimum: 0, description: Interpretado conforme o tipo_medida do objetivo; obrigatório sem acertos/tentativas }
         acertos: { type: integer, minimum: 0, description: Só para percentual; a API calcula o valor }
         tentativas: { type: integer, minimum: 1 }
         observacao: { type: string, maxLength: 500 }
+    MedidaRegistrada:
+      type: object
+      required: [objetivo_id, valor, acertos, tentativas, observacao, objetivo_descricao, tipo_medida]
+      properties:
+        objetivo_id: { $ref: '#/components/schemas/Uuid' }
+        valor: { type: number }
+        acertos: { type: [integer, 'null'] }
+        tentativas: { type: [integer, 'null'] }
+        observacao: { type: [string, 'null'] }
+        objetivo_descricao: { type: string }
+        tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
     SessaoEntrada:
       type: object
       required: [agendamento_id, medidas]
       properties:
         agendamento_id: { $ref: '#/components/schemas/Uuid' }
-        atividades: { type: array, items: { type: string, maxLength: 200 }, examples: [[Jogo de turnos, Pareamento de figuras]] }
-        medidas: { type: array, items: { $ref: '#/components/schemas/Medida' } }
+        atividades: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 200 }, examples: [[Jogo de turnos, Pareamento de figuras]] }
+        medidas: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Medida' } }
         observacoes: { type: string, maxLength: 10000 }
         finalizar: { type: boolean, default: true, description: Falso salva como rascunho }
     SessaoAtualizacao:
       type: object
+      description: |
+        Só o autor edita. Só os campos enviados mudam; `medidas` substitui o conjunto inteiro (objetivos já medidos na
+        sessão continuam aceitos mesmo depois de uma nova versão do plano). Sessão invalidada: 409.
       properties:
-        atividades: { type: array, items: { type: string, maxLength: 200 } }
-        medidas: { type: array, items: { $ref: '#/components/schemas/Medida' } }
-        observacoes: { type: string, maxLength: 10000 }
-        motivo_alteracao: { type: string, description: Obrigatório ao alterar sessão finalizada }
+        atividades: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 200 } }
+        medidas: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Medida' } }
+        observacoes: { type: [string, 'null'], maxLength: 10000 }
+        motivo_alteracao: { type: string, minLength: 5, maxLength: 1000, description: Obrigatório ao alterar sessão finalizada (vai para a auditoria) }
     Sessao:
       type: object
-      required: [id, agendamento_id, crianca_id, profissional_id, realizada_em, status, medidas]
+      required: [id, agendamento_id, crianca_id, profissional_id, profissional_nome, profissao, realizada_em, atividades, status, medidas, observacoes, finalizada_em, motivo_invalidacao]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         agendamento_id: { $ref: '#/components/schemas/Uuid' }
         crianca_id: { $ref: '#/components/schemas/Uuid' }
         profissional_id: { $ref: '#/components/schemas/Uuid' }
+        profissional_nome: { type: string }
+        profissao: { $ref: '#/components/schemas/Profissao' }
         realizada_em: { $ref: '#/components/schemas/DataHora' }
         atividades: { type: array, items: { type: string } }
-        medidas:
-          type: array
-          items:
-            allOf:
-              - $ref: '#/components/schemas/Medida'
-              - type: object
-                properties:
-                  objetivo_descricao: { type: string }
-                  tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
-        observacoes: { type: [string, 'null'] }
+        medidas: { type: array, items: { $ref: '#/components/schemas/MedidaRegistrada' } }
+        observacoes: { type: [string, 'null'], description: Decifrada só no detalhe (GET/PATCH/POST); nula na lista }
         status: { type: string, enum: [rascunho, finalizada, invalidada] }
         finalizada_em: { type: [string, 'null'], format: date-time }
         motivo_invalidacao: { type: [string, 'null'] }
@@ -4125,7 +4197,8 @@ components:
           properties:
             nome: { type: string }
             tipo: { type: string, enum: [profissional, responsavel] }
-            profissao: { $ref: '#/components/schemas/Profissao' }
+            profissao: { oneOf: [{ $ref: '#/components/schemas/Profissao' }, { type: 'null' }] }
+            profissional_id: { type: [string, 'null'], format: uuid, description: Autor profissional (quem pode invalidar) }
         texto: { type: string }
         data_referencia: { $ref: '#/components/schemas/Data' }
         criado_em: { $ref: '#/components/schemas/DataHora' }
@@ -4134,17 +4207,33 @@ components:
     # ---- Evolução ----
     PontoSerie:
       type: object
-      required: [data, valor]
+      required: [data, valor, sessao_id]
       properties:
         data: { $ref: '#/components/schemas/Data' }
         valor: { type: number }
         sessao_id: { $ref: '#/components/schemas/Uuid' }
     Evolucao:
       type: object
-      required: [periodo, objetivos, habilidades, frequencia, contagem_objetivos]
+      description: |
+        Só sessões finalizadas entram; um ponto por sessão (data local da sessão). Médias: média simples dos pontos do
+        período, com 2 casas; `delta` = `media_periodo` - `media_comparacao` (nulo se faltar uma). Habilidades: cada
+        medida normalizada de 0 a 100 (escala: posição entre mínimo e máximo; percentual: o valor; frequência: valor
+        / meta, até 100, e fora do cálculo sem meta), média por sessão. Objetivos: os do plano vigente e os que têm
+        medida em algum dos períodos, com os dados da versão publicada mais recente. Frequência: agendamentos que
+        começam no período (`previstas` = realizados + faltas + ainda agendados; `taxa_presenca` = realizadas /
+        (realizadas + faltas) x 100, 1 casa, nula sem nenhum dos dois). `contagem_objetivos`: status dos objetivos
+        do plano vigente. Período de até 3 anos; `comparar_de` e `comparar_ate` vão juntos. Sem interpretação em
+        texto: só números.
+      required: [periodo, comparacao, objetivos, habilidades, frequencia, contagem_objetivos]
       properties:
         periodo:
           type: object
+          required: [de, ate]
+          properties:
+            de: { $ref: '#/components/schemas/Data' }
+            ate: { $ref: '#/components/schemas/Data' }
+        comparacao:
+          type: [object, 'null']
           required: [de, ate]
           properties:
             de: { $ref: '#/components/schemas/Data' }
@@ -4154,10 +4243,12 @@ components:
           description: Agrupados por objetivo_base_id, atravessando versões do plano
           items:
             type: object
-            required: [objetivo_base_id, descricao, tipo_medida, status, serie]
+            required: [objetivo_base_id, objetivo_id, descricao, area_id, area, tipo_medida, escala_min, escala_max, meta_valor, status, serie, media_periodo, media_comparacao, delta]
             properties:
               objetivo_base_id: { $ref: '#/components/schemas/Uuid' }
+              objetivo_id: { $ref: '#/components/schemas/Uuid' }
               descricao: { type: string }
+              area_id: { $ref: '#/components/schemas/Uuid' }
               area: { type: string }
               tipo_medida: { type: string, enum: [escala, percentual, frequencia] }
               escala_min: { type: [integer, 'null'] }
@@ -4167,27 +4258,32 @@ components:
               serie: { type: array, items: { $ref: '#/components/schemas/PontoSerie' } }
               media_periodo: { type: [number, 'null'] }
               media_comparacao: { type: [number, 'null'] }
+              delta: { type: [number, 'null'] }
         habilidades:
           type: array
           description: Média normalizada (0 a 100) dos objetivos ligados a cada habilidade
           items:
             type: object
-            required: [habilidade_id, nome, serie]
+            required: [habilidade_id, nome, serie, media_periodo, media_comparacao, delta]
             properties:
               habilidade_id: { $ref: '#/components/schemas/Uuid' }
               nome: { type: string }
               serie: { type: array, items: { $ref: '#/components/schemas/PontoSerie' } }
+              media_periodo: { type: [number, 'null'] }
+              media_comparacao: { type: [number, 'null'] }
+              delta: { type: [number, 'null'] }
         frequencia:
           type: object
-          required: [previstas, realizadas, faltas, canceladas]
+          required: [previstas, realizadas, faltas, canceladas, taxa_presenca]
           properties:
             previstas: { type: integer }
             realizadas: { type: integer }
             faltas: { type: integer }
             canceladas: { type: integer }
-            taxa_presenca: { type: number }
+            taxa_presenca: { type: [number, 'null'] }
         contagem_objetivos:
           type: object
+          required: [em_andamento, alcancado, suspenso, reavaliar]
           properties:
             em_andamento: { type: integer }
             alcancado: { type: integer }

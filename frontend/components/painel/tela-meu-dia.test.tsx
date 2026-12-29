@@ -82,6 +82,13 @@ describe("TelaMeuDia", () => {
     expect(within(hoje).getByText("Todas na Sala 2")).toBeInTheDocument();
     const pendentes = screen.getByRole("region", { name: "Registros pendentes" });
     expect(pendentes).toHaveTextContent("Lucas F.Ontem, 16:00");
+    expect(
+      within(pendentes).getByRole("link", { name: "Registrar sessão de Lucas F. de Ontem, 16:00" }),
+    ).toHaveAttribute("href", "/registrar-sessao?agendamento=p1");
+    expect(
+      within(hoje).getByRole("link", { name: "Registrar sessão de Helena M." }),
+    ).toHaveAttribute("href", "/registrar-sessao?agendamento=h2");
+    expect(within(hoje).queryAllByRole("link", { name: /^Registrar/ })).toHaveLength(2);
     const revisoes = screen.getByRole("region", { name: "Revisões de plano" });
     expect(revisoes).toHaveTextContent("Revisão prevista para 09/03/2026");
     expect(within(revisoes).getByRole("link", { name: "Abrir a criança" })).toHaveAttribute(

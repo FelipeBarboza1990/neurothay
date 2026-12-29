@@ -1,6 +1,7 @@
 """Seeds fictícios: idempotentes e carregados pela API sob RLS."""
 
 import pytest
+from alembic import command
 from sqlalchemy import pool, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -8,7 +9,8 @@ from neurothay.modelos import tabelas_de_clinica
 from neurothay.nucleo.cifra import CifraCampos
 from neurothay.seeds.__main__ import main
 from neurothay.seeds.carga import CLINICAS, MARCADOR, carregar, contar, id_seed
-from tests.banco import Bancos, executar
+from tests.apoio import SENHAS_TESTE
+from tests.banco import Bancos, banco_temporario, config_alembic, executar, login_app
 
 pytestmark = pytest.mark.integracao
 
@@ -107,3 +109,55 @@ def test_seeds_cifram_os_textos_e_migram_marcadores_antigos(bancos: Bancos) -> N
     assert original == "Pediu 'água, por favor' sozinho no almoço."
     assert not migrado.startswith(MARCADOR)
     assert texto_migrado == "texto antigo"
+
+
+# Volta um banco semeado agora ao estado da etapa 5: sem os objetivos que entraram depois
+# (interagir, regular) e sem o histórico das 17h. Sem gatilhos (o plano publicado é imutável).
+_VOLTAR_A_ETAPA_5 = (
+    "SET LOCAL session_replication_role = replica",
+    """CREATE TEMP TABLE historico ON COMMIT DROP AS
+       SELECT id FROM neurothay.agendamentos
+        WHERE to_char(inicio AT TIME ZONE 'UTC', 'HH24:MI') = '20:00'""",
+    """DELETE FROM neurothay.sessao_objetivos WHERE objetivo_id = ANY(:novos)
+        OR sessao_id IN (SELECT id FROM neurothay.sessoes
+                          WHERE agendamento_id IN (SELECT id FROM historico))""",
+    "DELETE FROM neurothay.objetivo_habilidades WHERE objetivo_id = ANY(:novos)",
+    "DELETE FROM neurothay.objetivos WHERE id = ANY(:novos)",
+    "DELETE FROM neurothay.sessoes WHERE agendamento_id IN (SELECT id FROM historico)",
+    "DELETE FROM neurothay.agendamentos WHERE id IN (SELECT id FROM historico)",
+)
+
+
+def test_seeds_atualizam_banco_de_versao_anterior() -> None:
+    """Banco semeado pela etapa 5 (plano publicado sem os objetivos novos): os seeds atuais
+    completam o histórico sem erro, só com os objetivos que existem, e de novo não mudam nada."""
+    novos = [
+        id_seed(c.chave, "objetivo", versao, nome)
+        for c in CLINICAS
+        for versao, nome in (("v1", "interagir"), ("v2", "interagir"), ("v2", "regular"))
+    ]
+    alfa = id_seed("alfa", "clinica")
+    with banco_temporario() as url_dono:
+        command.upgrade(config_alembic(url_dono), "head")
+        with login_app(url_dono) as url_app:
+
+            async def cenario() -> tuple[dict[str, bool], dict[str, int], dict[str, int]]:
+                engine_app = create_async_engine(url_app, poolclass=pool.NullPool)
+                engine_dono = create_async_engine(url_dono, poolclass=pool.NullPool)
+                try:
+                    await carregar(engine_app, engine_dono, senhas=SENHAS_TESTE)
+                    async with engine_dono.begin() as conexao:
+                        for sql in _VOLTAR_A_ETAPA_5:
+                            await conexao.execute(text(sql), {"novos": novos})
+                    gravadas = await carregar(engine_app, engine_dono, senhas=SENHAS_TESTE)
+                    depois = await contar(engine_app, alfa)
+                    await carregar(engine_app, engine_dono, senhas=SENHAS_TESTE)
+                    return gravadas, depois, await contar(engine_app, alfa)
+                finally:
+                    await engine_app.dispose()
+                    await engine_dono.dispose()
+
+            gravadas, depois, de_novo = executar(cenario)
+    assert gravadas == {c.nome: False for c in CLINICAS}
+    assert depois == de_novo
+    assert depois["sessao_objetivos"] > 0

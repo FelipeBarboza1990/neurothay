@@ -35,34 +35,6 @@ PERFIS = ("gestor", "recepcao", "profissional", "responsavel", "operador")
 # uma, tire-a daqui: o teste confere que as duas listas não se sobrepõem.
 PENDENTES = frozenset(
     {
-        "listarAreas",
-        "criarArea",
-        "atualizarArea",
-        "listarHabilidades",
-        "criarHabilidade",
-        "atualizarHabilidade",
-        "listarPlanos",
-        "criarRascunhoPlano",
-        "obterPlano",
-        "atualizarPlano",
-        "publicarPlano",
-        "encerrarPlano",
-        "criarObjetivo",
-        "atualizarObjetivo",
-        "removerObjetivo",
-        "criarItemPlano",
-        "atualizarItemPlano",
-        "removerItemPlano",
-        "listarSessoes",
-        "registrarSessao",
-        "obterSessao",
-        "atualizarSessao",
-        "finalizarSessao",
-        "invalidarSessao",
-        "listarObservacoesProfissionais",
-        "criarObservacaoProfissional",
-        "invalidarObservacaoProfissional",
-        "obterEvolucao",
         "listarObservacoesResponsaveis",
         "listarAtividadesCasa",
         "criarAtividadeCasa",
@@ -344,3 +316,94 @@ async def test_recurso_de_outra_clinica_404(
         metodo, caminho, json=corpo, headers=token_seed(app, "alfa", "renata", "gestor")
     )
     verificar_problema(resposta, 404, "nao_encontrado")
+
+
+def _beta(*partes: str) -> uuid.UUID:
+    return id_seed("beta", *partes)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("metodo", "caminho", "corpo", "perfil"),
+    [
+        ("PATCH", f"/v1/areas/{_beta('area', 'comunicacao')}", {"ativa": True}, "gestor"),
+        ("PATCH", f"/v1/habilidades/{_beta('habilidade', 'pedir')}", {"ativa": True}, "gestor"),
+        ("GET", f"/v1/criancas/{_beta('crianca', 'davi')}/planos", None, "profissional"),
+        ("POST", f"/v1/criancas/{_beta('crianca', 'davi')}/planos", {}, "profissional"),
+        ("GET", f"/v1/planos/{_beta('plano', 'v2')}", None, "profissional"),
+        (
+            "PATCH",
+            f"/v1/planos/{_beta('plano', 'v2')}",
+            {"data_proxima_revisao": "2040-01-01"},
+            "profissional",
+        ),
+        (
+            "POST",
+            f"/v1/planos/{_beta('plano', 'v2')}/encerrar",
+            {"vigente_ate": "2026-12-20"},
+            "profissional",
+        ),
+        (
+            "PATCH",
+            f"/v1/objetivos/{_beta('objetivo', 'v2', 'pedir')}",
+            {"status": "suspenso"},
+            "profissional",
+        ),
+        ("DELETE", f"/v1/objetivos/{_beta('objetivo', 'v2', 'pedir')}", None, "profissional"),
+        (
+            "DELETE",
+            f"/v1/planos/{_beta('plano', 'v2')}/itens/estrategia/"
+            f"{_beta('estrategia', 'v2', 'geral')}",
+            None,
+            "profissional",
+        ),
+        ("GET", f"/v1/sessoes/{_beta('sessao', '0')}", None, "profissional"),
+        (
+            "POST",
+            f"/v1/sessoes/{_beta('sessao', '0')}/invalidar",
+            {"motivo": "Outra clínica"},
+            "profissional",
+        ),
+        (
+            "POST",
+            "/v1/sessoes",
+            {"agendamento_id": str(_beta("agendamento", "avulso")), "medidas": []},
+            "profissional",
+        ),
+        (
+            "GET",
+            f"/v1/criancas/{_beta('crianca', 'davi')}/observacoes-profissionais",
+            None,
+            "profissional",
+        ),
+        (
+            "POST",
+            f"/v1/observacoes-profissionais/{_beta('observacao_profissional', '1')}/invalidar",
+            {"motivo": "Outra clínica"},
+            "profissional",
+        ),
+        (
+            "GET",
+            f"/v1/criancas/{_beta('crianca', 'davi')}/evolucao?de=2026-01-01&ate=2026-12-31",
+            None,
+            "profissional",
+        ),
+    ],
+)
+async def test_plano_e_sessoes_de_outra_clinica(
+    api: AppECliente, metodo: str, caminho: str, corpo: dict[str, Any] | None, perfil: str
+) -> None:
+    app, cliente = api
+    chave = "renata" if perfil == "gestor" else "ana"
+    resposta = await cliente.request(
+        metodo,
+        caminho,
+        json=corpo,
+        headers={**token_seed(app, "alfa", chave, perfil), "Idempotency-Key": str(uuid.uuid4())},
+    )
+    if caminho == "/v1/sessoes":  # o agendamento vem no corpo: campo inválido, não 404
+        assert verificar_problema(resposta, 422, "validacao")["erros"][0]["campo"] == (
+            "agendamento_id"
+        )
+    else:
+        verificar_problema(resposta, 404, "nao_encontrado")

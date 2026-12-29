@@ -32,6 +32,25 @@ describe("ClienteApi", () => {
     expect(sair?.credenciais).toBe("include");
   });
 
+  it("envia cabeçalhos extras da operação (Idempotency-Key) e os repete na renovação", async () => {
+    let tentativas = 0;
+    const api = criarApiFalsa({
+      "POST /sessoes": () => {
+        tentativas += 1;
+        return tentativas === 1 ? problema(401, "nao_autenticado") : json({ id: "s" }, 201);
+      },
+      "POST /auth/refresh": json(TOKENS_NOVOS),
+    });
+    api.cliente.definirToken(TOKEN_VELHO);
+    await api.cliente.post("/sessoes", {
+      corpo: { agendamento_id: "a", medidas: [] },
+      cabecalhos: { "Idempotency-Key": "chave-1" },
+    });
+    expect(
+      api.doCaminho("POST", "/sessoes").map((c) => c.cabecalhos.get("idempotency-key")),
+    ).toEqual(["chave-1", "chave-1"]);
+  });
+
   it("substitui parâmetros de caminho com codificação", async () => {
     const api = criarApiFalsa({ "PATCH /vinculos/a%2Fb": json({ id: "a/b" }) });
     await api.cliente.patch("/vinculos/{id}", {

@@ -146,3 +146,48 @@ class Sala(BaseModel):
 
 class ListaSalas(BaseModel):
     dados: list[Sala]
+
+
+NomeArea = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+NomeHabilidade = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)
+]
+DescricaoHabilidade = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
+class AreaEntrada(Entrada):
+    """``POST /areas`` (``nome`` obrigatório) e ``PATCH /areas/{id}`` (só o enviado muda)."""
+
+    nome: NomeArea | None = None
+    ativa: bool | None = None
+
+
+class Area(BaseModel):
+    id: uuid.UUID
+    nome: str
+    ativa: bool
+
+
+class ListaAreas(BaseModel):
+    dados: list[Area]
+
+
+class HabilidadeEntrada(Entrada):
+    """``POST /habilidades`` (``area_id`` e ``nome`` obrigatórios) e ``PATCH``."""
+
+    area_id: uuid.UUID | None = None
+    nome: NomeHabilidade | None = None
+    descricao: DescricaoHabilidade | None = None
+    ativa: bool | None = None
+
+
+class Habilidade(BaseModel):
+    id: uuid.UUID
+    area_id: uuid.UUID
+    nome: str
+    descricao: str | None
+    ativa: bool
+
+
+class ListaHabilidades(BaseModel):
+    dados: list[Habilidade]

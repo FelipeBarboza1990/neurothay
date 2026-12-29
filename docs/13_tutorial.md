@@ -4,13 +4,14 @@ Este guia mostra como ligar o NeuroThay no seu computador e usar tudo o que já 
 - o login com verificação em duas etapas e os perfis de acesso;
 - a gestão da equipe e das clínicas;
 - o cadastro da criança, com perfil, família, consentimentos e equipe;
-- profissionais, agenda, dashboard da clínica e "Meu dia".
+- profissionais, agenda, dashboard da clínica e "Meu dia";
+- plano terapêutico, registro de sessão e painel de evolução da criança.
 
 **Todos os dados são fictícios.**
 
 > **Duas coisas diferentes com o mesmo nome:**
 > - O **protótipo online** (https://felipebarboza1990.github.io/neurothay/) mostra todas as telas planejadas, com dados de mentira e um login simulado. Serve para apresentar a ideia.
-> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 5). As telas que ainda não existem aparecem como "em breve".
+> - O **sistema de verdade** (este tutorial) roda no seu computador. Ele tem banco de dados, API e login real, mas só as partes já construídas (etapas 1 a 6). As telas que ainda não existem aparecem como "em breve".
 
 ## 1. Ligar o sistema
 
@@ -162,7 +163,7 @@ Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: 
 ### 4.13 Agenda e "Meu dia" (profissional)
 1. Entre como `ana@clinica-alfa.example`. O **Meu dia** mostra:
    - as sessões de hoje;
-   - os **registros pendentes**, ou seja, sessões realizadas que ainda não têm registro (o registro de sessão chega na etapa 6);
+   - os **registros pendentes**, ou seja, sessões realizadas que ainda não têm registro. Cada pendência tem um atalho para **Registrar sessão** (seção 4.16);
    - os **planos com revisão vencida**.
 2. Na **Agenda**, o profissional vê a própria agenda e as crianças da sua equipe. Ele pode marcar sessões só para si e só com crianças da equipe, e não cria séries.
 
@@ -175,6 +176,35 @@ Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: 
    - **Dados da clínica:** encarregado de dados (LGPD), duração padrão da sessão e dias de funcionamento.
    - **Salas.**
    - **Termos.**
+
+### 4.15 Plano terapêutico (profissional da equipe)
+1. Entre como `ana@clinica-alfa.example`, abra **Pacientes → Lucas F.** e a aba **Plano terapêutico**. Você vê o plano vigente (versão 2) e a lista das versões anteriores, só para leitura.
+2. **Nova versão:** cria um rascunho copiando o plano vigente. Só o rascunho pode ser editado:
+   - **objetivos por área**, com prazo (curto, médio ou longo), critério de alcance e tipo de medida: escala de níveis, percentual de acertos ou contagem;
+   - **habilidades** ligadas a cada objetivo;
+   - **estratégias**, **adaptações** e **frequência prevista**.
+3. **Publicar** pede a data da próxima revisão. A versão anterior passa a "substituída" e continua no histórico.
+4. No plano vigente, dá para mudar a situação de um objetivo (por exemplo, "alcançado") e a data da próxima revisão.
+5. As áreas e habilidades da clínica ficam em **Configurações → Áreas e habilidades**. A aba do plano tem um atalho para lá.
+6. O sistema **não sugere objetivos nem interpreta resultados**: o plano é decisão do profissional.
+
+### 4.16 Registrar sessão (profissional)
+1. Clique em **Registrar sessão** no menu ou no atalho do **Meu dia** e escolha o atendimento.
+2. Marque **presença** ou **falta**. A falta fica registrada no agendamento e esconde os objetivos.
+3. Os objetivos do plano vigente aparecem com o campo certo para cada tipo de medida: botões de nível, percentual ou contador de acertos e tentativas.
+4. Descreva as atividades e a observação, e escolha **Salvar rascunho** ou **Finalizar**. Um clique duplo não cria duas sessões.
+5. Depois de finalizada, a sessão só pode ser editada por quem a registrou, informando o motivo. Também pode ser **invalidada**, com motivo. A aba **Sessões** da criança lista todas.
+
+### 4.17 Evolução (profissional da equipe)
+1. Na aba **Evolução** da criança:
+   - um gráfico por objetivo, com a linha da meta;
+   - a visão por habilidade e a frequência (sessões previstas e realizadas);
+   - os objetivos alcançados e em andamento;
+   - um filtro por área.
+2. **Comparar períodos:** escolha dois períodos para ver, por objetivo, a média de cada um e a diferença entre eles.
+3. Todos os gráficos têm **Ver dados em tabela**.
+4. As **observações dos profissionais** ficam na mesma aba. Quem escreveu pode invalidar a própria observação.
+5. Gestora e recepção não veem as abas clínicas (plano, sessões e evolução): esse conteúdo é só da equipe da criança.
 
 ## 5. Regras de segurança que você vai perceber
 
@@ -190,9 +220,8 @@ Dados como o CPF e o histórico de desenvolvimento ficam **cifrados no banco**: 
 ## 6. O que ainda não existe
 
 Os itens marcados "em breve" chegam nas próximas etapas:
-- **Etapa 6:** registro de sessão, plano terapêutico, áreas e habilidades, e evolução.
+- **Etapa 7:** portal dos pais (incluindo a agenda e a evolução da criança) e relatórios em PDF.
 - **Envio de documentos:** termo assinado digitalizado, que libera o registro de consentimento pela equipe.
-- **Etapa 7:** portal dos pais (incluindo a agenda da criança) e relatórios.
 - **Controle financeiro:** fase 2.
 
 ## 7. Problemas comuns

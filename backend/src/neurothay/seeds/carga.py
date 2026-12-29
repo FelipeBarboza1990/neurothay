@@ -688,6 +688,9 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed, cif: Cifrador)
         Sala(id=i("sala", "2"), clinica_id=cid, nome="Sala 2 (luz reduzida)"),
         Area(id=i("area", "comunicacao"), clinica_id=cid, nome="Comunicação"),
         Area(id=i("area", "autonomia"), clinica_id=cid, nome="Autonomia"),
+        Area(id=i("area", "interacao"), clinica_id=cid, nome="Interação social"),
+        Area(id=i("area", "regulacao"), clinica_id=cid, nome="Regulação sensorial"),
+        Area(id=i("area", "motricidade"), clinica_id=cid, nome="Motricidade"),
         *(
             TermoConsentimento(
                 id=i("termo", chave),
@@ -714,6 +717,31 @@ async def _carregar_clinica(sessao: AsyncSession, c: ClinicaSeed, cif: Cifrador)
             clinica_id=cid,
             area_id=i("area", "autonomia"),
             nome="Vestir-se",
+        ),
+        Habilidade(
+            id=i("habilidade", "interagir"),
+            clinica_id=cid,
+            area_id=i("area", "interacao"),
+            nome="Iniciar interação com colegas",
+        ),
+        Habilidade(
+            id=i("habilidade", "esperar"),
+            clinica_id=cid,
+            area_id=i("area", "interacao"),
+            nome="Esperar a vez",
+            descricao="Aguardar a própria vez em jogos e conversas.",
+        ),
+        Habilidade(
+            id=i("habilidade", "regular"),
+            clinica_id=cid,
+            area_id=i("area", "regulacao"),
+            nome="Tolerar sons do ambiente",
+        ),
+        Habilidade(
+            id=i("habilidade", "pinca"),
+            clinica_id=cid,
+            area_id=i("area", "motricidade"),
+            nome="Movimento de pinça",
         ),
         Disponibilidade(
             id=i("disponibilidade", prof_serie.chave),
@@ -1032,7 +1060,61 @@ async def _carregar_plano(
             profissional_responsavel_id=p_escala,
             ordem=2,
         )
-        await _gravar(sessao, pedir, vestir)
+        interagir = Objetivo(
+            id=i("objetivo", v, "interagir"),
+            clinica_id=cid,
+            plano_id=plano.id,
+            crianca_id=crianca,
+            objetivo_base_id=i("objetivo", "v1", "interagir"),
+            area_id=i("area", "interacao"),
+            horizonte="medio",
+            descricao="Iniciar interação com um colega durante a brincadeira",
+            criterio_alcance="4 iniciativas por sessão em 4 sessões seguidas",
+            tipo_medida="frequencia",
+            meta_valor=Decimal(4),
+            profissional_responsavel_id=p_serie,
+            visivel_responsaveis=True,
+            ordem=3,
+        )
+        objetivos = [pedir, vestir, interagir]
+        # Habilidades dos objetivos novos (pedir e vestir são ligados logo abaixo).
+        ligacoes = [("interagir", "interagir"), ("interagir", "esperar")]
+        if versao == 2:
+            # Objetivo novo na revisão de dezembro: a linha do gráfico começa no meio do período.
+            objetivos.append(
+                Objetivo(
+                    id=i("objetivo", v, "regular"),
+                    clinica_id=cid,
+                    plano_id=plano.id,
+                    crianca_id=crianca,
+                    objetivo_base_id=i("objetivo", v, "regular"),
+                    area_id=i("area", "regulacao"),
+                    horizonte="longo",
+                    descricao="Manter-se na atividade com sons do ambiente usando o abafador",
+                    criterio_alcance="Nível 3 em 3 sessões seguidas, sem sair da sala",
+                    tipo_medida="escala",
+                    escala_min=0,
+                    escala_max=4,
+                    escala_rotulos={"0": "sai da atividade", "4": "permanece sem apoio"},
+                    meta_valor=Decimal(3),
+                    profissional_responsavel_id=p_escala,
+                    ordem=4,
+                )
+            )
+            ligacoes.append(("regular", "regular"))
+        await _gravar(sessao, *objetivos)
+        await _gravar(
+            sessao,
+            *(
+                ObjetivoHabilidade(
+                    id=i("objetivo_habilidade", v, objetivo, habilidade),
+                    clinica_id=cid,
+                    objetivo_id=i("objetivo", v, objetivo),
+                    habilidade_id=i("habilidade", habilidade),
+                )
+                for objetivo, habilidade in ligacoes
+            ),
+        )
         await _gravar(
             sessao,
             ObjetivoHabilidade(
@@ -1073,6 +1155,15 @@ async def _carregar_plano(
                 profissao=c.profissionais[0].profissao,
                 profissional_id=p_serie,
                 sessoes_por_semana=Decimal(2),
+                duracao_minutos=45,
+            ),
+            PlanoFrequencia(
+                id=i("frequencia", v, "escala"),
+                clinica_id=cid,
+                plano_id=plano.id,
+                profissao=c.profissionais[1].profissao,
+                profissional_id=p_escala,
+                sessoes_por_semana=Decimal(1),
                 duracao_minutos=45,
             ),
         )
@@ -1260,9 +1351,9 @@ async def carregar(
                 await _carregar_clinica(sessao, c, Cifrador(campos, cid))
             await _carregar_recepcao(sessao, c)
             await _carregar_multiclinica(sessao, c)
-            await _carregar_agenda_relativa(
-                sessao, c, hoje or datetime.now(ZoneInfo(FUSO_CLINICAS)).date()
-            )
+            dia_da_carga = hoje or datetime.now(ZoneInfo(FUSO_CLINICAS)).date()
+            await _carregar_agenda_relativa(sessao, c, dia_da_carga)
+            await _carregar_historico(sessao, c, dia_da_carga, Cifrador(campos, cid))
             gravadas[c.nome] = existe is None
     await _migrar_marcadores(engine_admin, campos)
     return gravadas
@@ -1538,3 +1629,181 @@ async def _carregar_agenda_relativa(sessao: AsyncSession, c: ClinicaSeed, hoje: 
             )
             .on_conflict_do_nothing()
         )
+
+
+# ---- Histórico de ~6 meses da primeira criança (painel de evolução com dados) ----
+
+_HISTORICO_DIAS = 182
+_HISTORICO_ATE = 8  # a última semana fica com a grade (e as pendências do Meu dia)
+_V1_DESDE = date(2026, 6, 1)  # início do plano versão 1 (sem plano antes: sem sessão)
+_V2_DESDE = date(2026, 12, 1)  # início da versão 2
+# Dias da série fixa terça/quinta às 14h (_carregar_agenda_e_sessoes), que já tem sessões com
+# medidas: o histórico não repete o dia (dois pontos no mesmo dia no gráfico).
+_DIAS_SERIE_FIXA = frozenset(date(2026, 12, d) for d in (1, 3, 8, 15)) | {
+    date(2027, 1, 5),
+    date(2027, 1, 7),
+}
+_ATIVIDADES_HISTORICO = (
+    ("cartões de pedido", "jogo de turnos com bola"),
+    ("história com figuras", "jogo de memória"),
+    ("circuito motor", "pareamento de cores"),
+)
+_OBSERVACOES_HISTORICO = (
+    "Chegou tranquilo; usou o cartão de pausa uma vez sem dica (texto fictício).",
+    "Aceitou trocar de atividade com o timer visual (texto fictício).",
+    "Convidou um colega para o jogo na sala de espera (texto fictício).",
+    "Mais tempo na atividade com o abafador; saiu da sala uma vez (texto fictício).",
+    "Família relata uso dos cartões em casa (texto fictício).",
+    "Pediu ajuda com a fala em duas situações (texto fictício).",
+)
+
+
+def _progresso(dia: date) -> float:
+    """0 no início do plano, 1 sete meses depois: a medida melhora devagar."""
+    return min(1.0, max(0.0, (dia - _V1_DESDE).days / 210))
+
+
+def _oscilacao(dia: date, amplitude: int) -> int:
+    """Variação determinística de -amplitude a +amplitude (sessões reais oscilam)."""
+    return (dia.toordinal() * 7 % (2 * amplitude + 1)) - amplitude
+
+
+def _medidas_historico(dia: date, profissional: int) -> list[tuple[str, Decimal, int | None]]:
+    """(objetivo, valor, acertos) da sessão; o primeiro profissional mede pedir e interagir,
+    o segundo, vestir e (a partir da versão 2) regular."""
+    t = _progresso(dia)
+    if profissional == 0:
+        acertos = min(10, max(0, round(3 + 5 * t) + _oscilacao(dia, 1)))
+        iniciativas = max(0, round(1 + 3 * t) + _oscilacao(dia, 1))
+        return [
+            ("pedir", Decimal(acertos * 10), acertos),
+            ("interagir", Decimal(iniciativas), None),
+        ]
+    vestir = Decimal(min(4, max(0, round(1 + 2 * t + _oscilacao(dia, 1) / 2))))
+    medidas: list[tuple[str, Decimal, int | None]] = [("vestir", vestir, None)]
+    if dia >= _V2_DESDE:
+        t2 = min(1.0, (dia - _V2_DESDE).days / 120)
+        regular = Decimal(min(4, max(0, round(1 + 2 * t2) + _oscilacao(dia, 1))))
+        medidas.append(("regular", regular, None))
+    return medidas
+
+
+async def _carregar_historico(
+    sessao: AsyncSession, c: ClinicaSeed, hoje: date, cif: Cifrador
+) -> None:
+    """Atendimentos às 17h (terça com o primeiro profissional, quinta com o segundo) dos
+    últimos ~6 meses, com falta e cancelamento de vez em quando, sessão finalizada com medidas
+    nos realizados e uma observação do profissional por mês.
+
+    Determinístico por data (ids UUIDv5 da data), com ``ON CONFLICT DO NOTHING``: rodar de novo
+    não muda nada, e uma carga em outro dia só acrescenta as datas novas. Só a partir do início
+    do plano versão 1; antes de 1º/12/2026 as medidas são dos objetivos da versão 1.
+
+    Num banco carregado por uma versão anterior dos seeds (etapa 5 ou antes), o plano já
+    publicado não tem os objetivos que entraram depois (``interagir`` e ``regular``) e não pode
+    ganhá-los (o gatilho do plano fechado barra conteúdo fora do rascunho); as medidas desses
+    objetivos são simplesmente puladas, e nada do que já existe no banco é alterado.
+    """
+    cid = id_seed(c.chave, "clinica")
+
+    def i(*partes: str) -> uuid.UUID:
+        return id_seed(c.chave, *partes)
+
+    crianca = i("crianca", c.criancas[0].chave)
+    profissionais = [i("profissional", p.chave) for p in c.profissionais[:2]]
+    salas = [i("sala", chave) for chave in _SALA_DO_PROFISSIONAL[:2]]
+    recepcao_u = i("usuario", c.recepcao.chave)
+    inicio = max(_V1_DESDE, hoje - timedelta(days=_HISTORICO_DIAS))
+    fim = hoje - timedelta(days=_HISTORICO_ATE)
+    agendamentos: list[dict[str, object]] = []
+    sessoes: list[dict[str, object]] = []
+    medidas: list[dict[str, object]] = []
+    observacoes: list[dict[str, object]] = []
+    existentes = set(
+        await sessao.scalars(select(Objetivo.id).where(Objetivo.crianca_id == crianca))
+    )
+    dia = inicio
+    while dia <= fim:
+        k = {1: 0, 3: 1}.get(dia.weekday())
+        if k is None or dia in _DIAS_SERIE_FIXA:
+            dia += timedelta(days=1)
+            continue
+        chave = dia.isoformat()
+        comeca = _instante(dia, 17)
+        termina = comeca + timedelta(minutes=45)
+        sorteio = dia.toordinal() % 11
+        status = "falta" if sorteio == 0 else "cancelado" if sorteio == 5 else "realizado"
+        agendamentos.append(
+            {
+                "id": i("historico", chave),
+                "clinica_id": cid,
+                "crianca_id": crianca,
+                "profissional_id": profissionais[k],
+                "sala_id": salas[k],
+                "inicio": comeca,
+                "fim": termina,
+                "status": status,
+                "falta_justificada": (dia.day % 2 == 0) if status == "falta" else None,
+                "justificativa": {
+                    "falta": "Criança doente (fictício)." if dia.day % 2 == 0 else None,
+                    "cancelado": "Feriado prolongado (fictício).",
+                }.get(status),
+                "status_alterado_em": termina,
+                "status_alterado_por_usuario_id": recepcao_u,
+                "criado_por_usuario_id": recepcao_u,
+            }
+        )
+        if status == "realizado":
+            sessao_id = i("sessao", "historico", chave)
+            versao = "v2" if dia >= _V2_DESDE else "v1"
+            sessoes.append(
+                {
+                    "id": sessao_id,
+                    "clinica_id": cid,
+                    "agendamento_id": i("historico", chave),
+                    "crianca_id": crianca,
+                    "profissional_id": profissionais[k],
+                    "realizada_em": comeca,
+                    "atividades": list(_ATIVIDADES_HISTORICO[dia.toordinal() % 3]),
+                    "status": "finalizada",
+                    "finalizada_em": termina,
+                }
+            )
+            medidas.extend(
+                {
+                    "id": i("medida", "historico", chave, objetivo),
+                    "clinica_id": cid,
+                    "sessao_id": sessao_id,
+                    "crianca_id": crianca,
+                    "objetivo_id": i("objetivo", versao, objetivo),
+                    "valor": valor,
+                    "acertos": acertos,
+                    "tentativas": None if acertos is None else 10,
+                }
+                for objetivo, valor, acertos in _medidas_historico(dia, k)
+                if i("objetivo", versao, objetivo) in existentes
+            )
+            if dia.day <= 7:  # primeira semana do mês: uma observação de cada profissional
+                observacao_id = i("observacao_profissional", "historico", chave)
+                texto = _OBSERVACOES_HISTORICO[(dia.month + k) % len(_OBSERVACOES_HISTORICO)]
+                observacoes.append(
+                    {
+                        "id": observacao_id,
+                        "clinica_id": cid,
+                        "crianca_id": crianca,
+                        "profissional_id": profissionais[k],
+                        "data_referencia": dia,
+                        "texto_cifrado": cif(
+                            "observacoes_profissionais", "texto_cifrado", observacao_id, texto
+                        ),
+                    }
+                )
+        dia += timedelta(days=1)
+    for modelo, linhas in (
+        (Agendamento, agendamentos),
+        (Sessao, sessoes),
+        (SessaoObjetivo, medidas),
+        (ObservacaoProfissional, observacoes),
+    ):
+        if linhas:
+            await sessao.execute(insert(modelo).values(linhas).on_conflict_do_nothing())

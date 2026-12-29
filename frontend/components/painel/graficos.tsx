@@ -200,3 +200,167 @@ export function BarrasHorizontais({
     </ul>
   );
 }
+
+export type PontoLinha = { data: string; valor: number };
+
+const DIA_MES = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "UTC",
+});
+const DATA_CURTA = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
+const diaUtc = (data: string) => Date.parse(`${data.slice(0, 10)}T00:00:00Z`);
+
+/** Marcas do eixo y entre `min` e `max` (escala curta: um nível por marca). */
+function marcasEntre(min: number, max: number): number[] {
+  if (max - min <= 6 && Number.isInteger(min) && Number.isInteger(max)) {
+    return Array.from({ length: max - min + 1 }, (_, i) => min + i);
+  }
+  return marcas(max).filter((t) => t >= min);
+}
+
+/**
+ * Linha no tempo em SVG (protótipo: `NC.grafico`, tipo "linha"), com a linha da meta tracejada.
+ * O eixo x é proporcional às datas do período (sessões não têm intervalo fixo). O desenho é
+ * decorativo para o leitor de tela: ele lê a descrição (`role="img"`) e a tabela com os dados.
+ */
+export function GraficoLinha({
+  descricao,
+  pontos,
+  de,
+  ate,
+  min,
+  max,
+  meta,
+  formatar,
+  rotuloValor,
+}: {
+  descricao: string;
+  pontos: readonly PontoLinha[];
+  de: string;
+  ate: string;
+  min: number;
+  max: number;
+  meta?: { valor: number; rotulo: string } | undefined;
+  formatar: (valor: number) => string;
+  rotuloValor: string;
+}) {
+  const largura = 560;
+  const altura = 220;
+  const m = { t: 18, r: 16, b: 30, l: 44 };
+  const iw = largura - m.l - m.r;
+  const ih = altura - m.t - m.b;
+  const eixo = marcasEntre(min, Math.max(max, meta?.valor ?? max));
+  const topo = eixo.at(-1) ?? max;
+  const inicio = diaUtc(de);
+  const fim = Math.max(diaUtc(ate), inicio + 86400000);
+  const x = (data: string) => m.l + ((diaUtc(data) - inicio) / (fim - inicio)) * iw;
+  const y = (v: number) => m.t + ih - ((v - min) / Math.max(1e-9, topo - min)) * ih;
+  const ordenados = [...pontos].sort((a, b) => a.data.localeCompare(b.data));
+  const caminho = ordenados
+    .map((p) => `${x(p.data).toFixed(1)},${y(p.valor).toFixed(1)}`)
+    .join(" ");
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <div role="img" aria-label={descricao}>
+        <svg
+          viewBox={`0 0 ${largura} ${altura}`}
+          className="block h-auto w-full"
+          aria-hidden="true"
+          focusable="false"
+        >
+          {eixo.map((t) => (
+            <g key={t}>
+              <line x1={m.l} x2={largura - m.r} y1={y(t)} y2={y(t)} stroke="var(--borda)" />
+              <text
+                x={m.l - 8}
+                y={y(t) + 4}
+                textAnchor="end"
+                fontSize={12}
+                fill="var(--texto-suave)"
+              >
+                {NUMERO.format(t)}
+              </text>
+            </g>
+          ))}
+          <text x={m.l} y={altura - 8} fontSize={12} fill="var(--texto-suave)">
+            {DIA_MES.format(new Date(inicio))}
+          </text>
+          <text
+            x={largura - m.r}
+            y={altura - 8}
+            textAnchor="end"
+            fontSize={12}
+            fill="var(--texto-suave)"
+          >
+            {DIA_MES.format(new Date(fim))}
+          </text>
+          {meta ? (
+            <g>
+              <line
+                x1={m.l}
+                x2={largura - m.r}
+                y1={y(meta.valor)}
+                y2={y(meta.valor)}
+                stroke="var(--ok)"
+                strokeWidth={2}
+                strokeDasharray="6 5"
+              />
+              <text
+                x={m.l + 6}
+                y={y(meta.valor) - 6}
+                textAnchor="start"
+                fontSize={12}
+                fontWeight={650}
+                fill="var(--ok)"
+                stroke="var(--superficie)"
+                strokeWidth={4}
+                paintOrder="stroke"
+              >
+                {meta.rotulo}
+              </text>
+            </g>
+          ) : null}
+          {ordenados.length > 1 ? (
+            <polyline points={caminho} fill="none" stroke="var(--acento)" strokeWidth={2.5} />
+          ) : null}
+          {ordenados.map((p, i) => (
+            <circle
+              key={`${p.data}-${i}`}
+              cx={x(p.data)}
+              cy={y(p.valor)}
+              r={4}
+              fill="var(--superficie)"
+              stroke="var(--acento)"
+              strokeWidth={2.5}
+            />
+          ))}
+        </svg>
+      </div>
+      <details>
+        <summary className="cursor-pointer font-semibold text-acento-forte">
+          Ver dados em tabela
+        </summary>
+        <div className="mt-2">
+          <Tabela rotulo={descricao} className="min-w-0">
+            <thead>
+              <tr>
+                <Th>Data</Th>
+                <Th className="text-right">{rotuloValor}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordenados.map((p, i) => (
+                <tr key={`${p.data}-${i}`}>
+                  <Td className="tabular-nums">{DATA_CURTA.format(new Date(diaUtc(p.data)))}</Td>
+                  <Td className="text-right tabular-nums">{formatar(p.valor)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Tabela>
+        </div>
+      </details>
+    </div>
+  );
+}
