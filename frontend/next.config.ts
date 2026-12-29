@@ -34,8 +34,13 @@ const cabecalhosDeSeguranca = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
 ];
 
+/* Versão do build: entra na URL do service worker do portal (`/sw.js?v=`), então cada build
+   instala um service worker novo e descarta o cache de estáticos do anterior. */
+const versaoApp = process.env.NEXT_PUBLIC_VERSAO_APP ?? Date.now().toString(36);
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  env: { NEXT_PUBLIC_VERSAO_APP: versaoApp },
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
@@ -50,7 +55,10 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingRoot: __dirname,
   async headers() {
-    return [{ source: "/:path*", headers: cabecalhosDeSeguranca }];
+    return [
+      { source: "/:path*", headers: cabecalhosDeSeguranca },
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+    ];
   },
 };
 
