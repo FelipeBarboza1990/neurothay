@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from neurothay.nucleo.modelos import Agora, Base, ClinicaId, UuidPk
@@ -274,7 +275,8 @@ class Objetivo(Base):
     tipo_medida: Mapped[str]
     escala_min: Mapped[int | None] = mapped_column(SmallInteger)
     escala_max: Mapped[int | None] = mapped_column(SmallInteger)
-    escala_rotulos: Mapped[dict[str, Any] | None]
+    # Sem rótulos é NULL do SQL (não o JSON null), como pedem os CHECKs da medida.
+    escala_rotulos: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     meta_valor: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
     status: Mapped[str] = mapped_column(server_default=text("'em_andamento'::text"))
     alcancado_em: Mapped[date | None]
