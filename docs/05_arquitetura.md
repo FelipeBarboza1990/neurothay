@@ -296,6 +296,7 @@ async def obter_perfil_clinico(
 - **Tipos aceitos:** PDF, JPEG e PNG, até 25 MiB.
 - **PDF de relatório:** gerado no worker com WeasyPrint (HTML e CSS para PDF, em Python, sem navegador headless). Gráficos são SVG gerados com matplotlib. O PDF é gravado no S3 e ligado ao relatório.
 - **Ambiente local:** MinIO com a mesma API do S3. Desde a etapa 1 a imagem é `pgsty/silo`, fork mantido do MinIO, porque a imagem `minio/minio` deixou de ser publicada no Docker Hub.
+- **Implementação (etapa 7):** `nucleo/armazenamento.py` tem dois drivers com a mesma interface: `s3` (boto3; Compose com MinIO, homologação e produção) e `local` (pasta em disco, só local/teste, para o Windows sem Docker), em que a URL de download é `GET /v1/arquivos/{token}` da própria API, com token HMAC-SHA256 de 5 minutos preso ao objeto. O worker atende a fila `relatorios` (`gerar_pdf_relatorio`, 4 tentativas): renderiza fora da transação (Jinja2 + WeasyPrint, gráficos SVG do matplotlib), grava o objeto e só então cria o documento e o liga ao relatório; os seeds geram o PDF do relatório de demonstração com o mesmo código. A API não importa o WeasyPrint (só o worker precisa das bibliotecas nativas: `apt` na imagem e na CI; no Windows, `infra/scripts/windows/instalar-gtk.ps1`, ver `12_ambiente_local.md`, seção 12.6).
 
 ## 5.11 Frontend e portal (PWA)
 

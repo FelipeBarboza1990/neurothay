@@ -9,7 +9,7 @@ Este documento explica as convenções da API do NeuroThay. O contrato completo,
 | Estilo | REST sobre HTTPS, JSON (UTF-8) |
 | Base | `https://api.<domínio>/v1` (domínio definitivo a decidir) |
 | Contrato | `docs/api/openapi.yaml`, OpenAPI 3.1.0 |
-| Tamanho do MVP | 103 caminhos, **137 operações** (incluindo as 2 de saúde da etapa 1), 97 esquemas |
+| Tamanho do MVP | 104 caminhos, **138 operações** (incluindo as 2 de saúde da etapa 1), 98 esquemas |
 | Validação | `uvx openapi-spec-validator docs/api/openapi.yaml` → `openapi.yaml: OK` (executado), mais uma checagem própria: nenhum `operationId` duplicado, toda operação com `x-perfis` e nenhum esquema sem uso |
 | Extensões no contrato | `x-perfis` (quem pode chamar), `x-regra-equipe` (exige equipe da criança para o profissional), `x-auditoria` (evento gravado) |
 
@@ -21,7 +21,7 @@ Este documento explica as convenções da API do NeuroThay. O contrato completo,
 | Plataforma | 3 | Evolução | 1 |
 | Clínica | 13 | Família | 7 |
 | Equipe | 9 | Relatórios | 7 |
-| Crianças | 7 | Documentos | 4 |
+| Crianças | 7 | Documentos | 5 |
 | Responsáveis e consentimento | 8 | Indicadores | 2 |
 | Perfil clínico | 7 | Auditoria | 2 |
 | Plano terapêutico | 12 | LGPD | 3 |
@@ -171,6 +171,8 @@ A chave vale por usuário e clínica (`UNIQUE (clinica_id, usuario_id, chave)`).
 
 **Plano, sessões e evolução (decisões da etapa 6):** o conteúdo do plano (objetivos, estratégias, adaptações e frequências) só muda em rascunho, e quem decide é o gatilho `impedir_alteracao_plano_fechado`: a API grava e traduz a recusa em 409 `plano_nao_editavel` (a única regra repetida na aplicação é a das habilidades do objetivo, porque `objetivo_habilidades` não tem o gatilho). Toda alteração no plano ou num item "toca" `planos_terapeuticos.atualizado_em`, que é o `ETag` do plano inteiro (`GET`/`PATCH /planos/{id}`). Rascunho novo = maior versão + 1, copiando o vigente por padrão (objetivos com o mesmo `objetivo_base_id`, status e habilidades); publicar exige pelo menos um objetivo, `vigente_desde` até hoje e depois do início do vigente, e quem publica fica como `revisado_por`. `PATCH /objetivos/{id}` é parcial (enviar o mesmo valor não conta como edição); `alcancado` sem data usa hoje e sair de `alcancado` limpa a data. **Sessão:** só para atendimento do próprio profissional, de criança da equipe, já iniciado e `agendado` ou `realizado` (falta e cancelamento ficam no agendamento, sem sessão); um `agendado` vira `realizado` com o evento `agendamento.status` (`origem: sessao`). Sem `Idempotency-Key`: 400. Medidas só de objetivos `em_andamento` ou `reavaliar` do plano vigente, uma por objetivo: escala com nível inteiro dentro da escala, percentual de 0 a 100 (com `acertos`/`tentativas` a API calcula o valor com 2 casas), frequência inteira; erro no campo `medidas[i].…`. Editar, finalizar e invalidar são do autor (403 `sem_permissao` para o colega da equipe); editar sessão finalizada exige `motivo_alteracao`, que vai para a auditoria (o histórico de alterações guarda os valores); `PATCH` com `medidas` troca o conjunto inteiro e aceita os objetivos já medidos na sessão mesmo depois de uma nova versão do plano; só sessão finalizada é invalidada e a sessão invalidada não muda mais (nem volta a ser pendência do Meu dia). `GET /sessoes` mostra só sessões de crianças da equipe e não decifra as observações (só o detalhe). **Evolução:** só sessões finalizadas, um ponto por sessão na data local, agrupado por `objetivo_base_id` com os dados da versão publicada mais recente; médias simples com 2 casas e `delta` = período − comparação; habilidades pela média normalizada de 0 a 100 (frequência relativa à meta, fora do cálculo sem meta); frequência pelos agendamentos que começam no período; período de até 3 anos. O cálculo é uma função pura (`modulos/sessoes/evolucao.py`) e não produz texto de interpretação.
 
+**Relatórios e arquivos (decisões da etapa 7):** criar um relatório (profissional da equipe) grava um rascunho com as **seções sugeridas** (introdução, uma por objetivo com gráfico, frequência, habilidades quando há, considerações finais), todas com texto vazio: o sistema nunca escreve conclusão. `Relatorio.dados` traz os números do período no formato de `obterEvolucao` (período e comparação do relatório), recalculados a cada leitura enquanto rascunho e **congelados ao finalizar**, junto com as seções, no conteúdo cifrado (`conteudo_cifrado`); o PDF usa essa cópia. `PATCH` só no rascunho (409 `conflito` depois), com `ETag`/`If-Match` opcional como no plano (412), e seção `objetivo` só de objetivo com dados no período (422). Finalizar responde 202 e enfileira `gerar_pdf_relatorio` (fila `relatorios`, só `relatorio_id` e `clinica_id`) na mesma transação; o worker monta o HTML, gera o PDF com WeasyPrint (gráficos SVG do matplotlib), grava em `clinicas/<clinica_id>/<uuid>` e cria o documento (`categoria = relatorio`, SHA-256 e tamanho), com 4 tentativas; relatório que já tem PDF não gera outro. `pdf_disponivel` é verdadeiro quando o documento está `disponivel`. Liberar exige o PDF pronto (409 antes), é só do **autor** (403 `sem_permissao` auditado para o colega da equipe) e enfileira um aviso por e-mail para cada responsável com vínculo ativo e acesso ao portal (sem conteúdo clínico, só o link do portal). `GET /relatorios/{id}/pdf` e `GET /portal/relatorios/{id}/pdf` devolvem `UrlAssinada` de 5 minutos: no S3, URL assinada com `Content-Disposition: attachment`; com `NEUROTHAY_ARMAZENAMENTO=local` (Windows sem Docker), `GET /v1/arquivos/{token}` da própria API, com token HMAC-SHA256 que só abre aquele objeto e expira junto (token inválido ou vencido: 404). O nome do arquivo baixado tem só o período, nunca o nome da criança.
+
 ## 7.8 Recursos
 
 Lista completa, com parâmetros e esquemas, em `openapi.yaml`.
@@ -190,7 +192,7 @@ Lista completa, com parâmetros e esquemas, em `openapi.yaml`.
 | Evolução | `GET /criancas/{id}/evolucao?de=&ate=&comparar_de=&comparar_ate=` |
 | Família | `GET /criancas/{id}/observacoes-responsaveis`, `criancas/{id}/atividades-casa`, `PATCH /atividades-casa/{id}`, `comunicados`, `POST /comunicados/{id}/publicar` |
 | Relatórios | `GET`/`POST /criancas/{id}/relatorios`, `GET`/`PATCH /relatorios/{id}`, `POST /relatorios/{id}/finalizar` (202), `/liberar`, `GET /relatorios/{id}/pdf` |
-| Documentos | `POST /documentos` (URL de upload), `POST /documentos/{id}/confirmar`, `GET /documentos/{id}/download`, `GET /criancas/{id}/documentos` |
+| Documentos | `POST /documentos` (URL de upload), `POST /documentos/{id}/confirmar`, `GET /documentos/{id}/download`, `GET /criancas/{id}/documentos`, `GET /arquivos/{token}` (download do armazenamento local) |
 | Indicadores | `GET /indicadores`, `GET /painel/meu-dia` |
 | Auditoria | `GET /auditoria`, `GET /historico/{recurso}/{id}` |
 | LGPD | `GET /solicitacoes-titular`, `PATCH /solicitacoes-titular/{id}`, `POST /criancas/{id}/exportacoes` (202) |
