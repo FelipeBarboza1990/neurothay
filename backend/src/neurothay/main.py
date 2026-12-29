@@ -25,7 +25,9 @@ from neurothay.modulos.pessoas.equipe import router_equipe_crianca
 from neurothay.modulos.pessoas.familia import router_familia
 from neurothay.modulos.pessoas.perfil import router_perfil
 from neurothay.modulos.pessoas.profissionais import router_profissionais
+from neurothay.modulos.plano.router import router_plano
 from neurothay.modulos.saude.router import router as router_saude
+from neurothay.modulos.sessoes.router import router_sessoes
 from neurothay.nucleo.banco import criar_engines
 from neurothay.nucleo.cifra import CifraCampos
 from neurothay.nucleo.erros import incluir_esquemas_problema, registrar_tratadores
@@ -51,6 +53,8 @@ ROUTERS = (
     router_perfil,
     router_agenda,
     router_painel,
+    router_plano,
+    router_sessoes,
 )
 
 
