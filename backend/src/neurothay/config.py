@@ -1,5 +1,7 @@
 """Configuração da aplicação, lida de variáveis de ambiente com o prefixo ``NEUROTHAY_``."""
 
+import os
+from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from fastapi import Request
@@ -62,6 +64,27 @@ class Config(BaseSettings):
     email_modo: Literal["smtp", "log"] = "smtp"
     email_remetente: str = "NeuroThay <nao-responda@neurothay.example>"
 
+    # Armazenamento de arquivos (PDFs dos relatórios; docs/05_arquitetura.md, seção 5.10).
+    # "s3": bucket privado (S3 na AWS; MinIO/Silo no Compose), download por URL assinada.
+    # "local" (só local/teste): pasta em disco, download pela própria API (/v1/arquivos/...).
+    armazenamento: Literal["s3", "local"] = "local"
+    # Pasta do armazenamento local (padrão: propriedade pasta_arquivos).
+    armazenamento_dir: Path | None = None
+    # Endereço público da API, base das URLs de download do armazenamento local.
+    api_url_publica: str = "http://localhost:8000"
+    # Validade das URLs de download (5 minutos, docs/05_arquitetura.md, seção 5.10).
+    url_assinada_segundos: int = Field(default=300, ge=30, le=3600)
+    s3_bucket: str | None = None
+    # Endpoint da API S3 usado pela API e pelo worker (vazio na AWS; http://minio:9000 no
+    # Compose) e o endereço que vai nas URLs assinadas, alcançável pelo navegador
+    # (http://localhost:9000 no Compose). Sem o público, vale o mesmo endpoint.
+    s3_endpoint: str | None = None
+    s3_endpoint_publico: str | None = None
+    s3_regiao: str = "sa-east-1"
+    # Sem chaves, o boto3 usa a credencial do ambiente (papel da tarefa no ECS).
+    s3_chave_acesso: SecretStr | None = None
+    s3_chave_secreta: SecretStr | None = None
+
     @field_validator("cors_origens", mode="before")
     @classmethod
     def _separar_origens(cls, valor: object) -> object:
@@ -71,6 +94,8 @@ class Config(BaseSettings):
 
     @model_validator(mode="after")
     def _exigir_segredos_fora_do_desenvolvimento(self) -> Self:
+        if self.armazenamento == "s3" and not self.s3_bucket:
+            raise ValueError("NEUROTHAY_S3_BUCKET é obrigatório com NEUROTHAY_ARMAZENAMENTO=s3")
         if self.desenvolvimento:
             return self
         faltando = [
@@ -89,11 +114,24 @@ class Config(BaseSettings):
             raise ValueError(f"NEUROTHAY_EMAIL_MODO=log não é permitido em {self.ambiente}")
         if not self.smtp_starttls:
             raise ValueError(f"NEUROTHAY_SMTP_STARTTLS precisa ser verdadeiro em {self.ambiente}")
+        if self.armazenamento != "s3":
+            raise ValueError(f"NEUROTHAY_ARMAZENAMENTO precisa ser s3 em {self.ambiente}")
         return self
 
     @property
     def desenvolvimento(self) -> bool:
         return self.ambiente in AMBIENTES_DESENVOLVIMENTO
+
+    @property
+    def pasta_arquivos(self) -> Path:
+        """Pasta do armazenamento local: ``NEUROTHAY_ARMAZENAMENTO_DIR`` ou, no Windows,
+        ``%LOCALAPPDATA%\\NeuroThay\\arquivos`` (fora dele, ``~/.local/share/neurothay/...``)."""
+        if self.armazenamento_dir is not None:
+            return self.armazenamento_dir
+        base = os.environ.get("LOCALAPPDATA")
+        if base:
+            return Path(base) / "NeuroThay" / "arquivos"
+        return Path.home() / ".local" / "share" / "neurothay" / "arquivos"
 
     @property
     def documentacao_publica(self) -> bool:
