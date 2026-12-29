@@ -196,9 +196,14 @@ jobs:
           version: ${{ env.UV_VERSAO }}
       - name: pip-audit (backend, a partir do uv.lock)
         working-directory: backend
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): divisão inteira por zero no ImageMath do Pillow,
+        # sem versão corrigida (afeta até a 13.0.0). O Pillow entra pelo WeasyPrint e pelo matplotlib,
+        # que não usam o ImageMath, e o sistema não processa imagens enviadas por usuários.
+        # Tirar esta exceção quando sair a correção (o Dependabot propõe a atualização).
         run: |
           uv export --locked --no-emit-project --format requirements-txt --color never --output-file "$RUNNER_TEMP/requisitos.txt"
           uvx --from pip-audit==2.10.1 pip-audit --strict --require-hashes --disable-pip \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 \
             -r "$RUNNER_TEMP/requisitos.txt"
       - uses: actions/setup-node@v7
         with:
